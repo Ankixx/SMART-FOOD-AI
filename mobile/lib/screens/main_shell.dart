@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/l10n.dart';
 import '../widgets/common_widgets.dart';
+import 'barcode_scanner_screen.dart';
+import 'family_profiles_screen.dart';
+import 'health_profile_screen.dart';
+import 'home_dashboard_screen.dart';
+import 'label_scanner_screen.dart';
+import 'product_search_screen.dart';
 
 class MainShell extends StatefulWidget {
   final AppState appState;
@@ -20,50 +26,98 @@ class _MainShellState extends State<MainShell> {
     final user = widget.appState.user;
 
     final pages = [
-      // Tab 0: Home
+      // Tab 0: Home Dashboard
+      HomeDashboardScreen(
+        appState: widget.appState,
+        onNavigateTab: (i) => setState(() => _tab = i),
+      ),
+      // Tab 1: History (recent scans preview; full filters & deletion in Milestone 5D)
+      widget.appState.recentScans.isEmpty
+          ? const EmptyStateView(
+              icon: Icons.history,
+              title: 'Scan & Recommendation History',
+              subtitle: 'Your food label scans and verdicts will appear here.',
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: widget.appState.recentScans.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (ctx, i) {
+                final s = widget.appState.recentScans[i];
+                return SmartFoodCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text((s['product_name'] as String?) ?? 'Scanned Product', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      if (s['verdict'] != null) VerdictBadge(verdict: s['verdict'] as String),
+                    ],
+                  ),
+                );
+              },
+            ),
+      // Tab 2: Scan Launcher
       ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            '${l10n.t('welcome')}, ${user?.name ?? 'Guest'}',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(l10n.t('tagline'), style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 16),
-          const VerdictBadge(verdict: 'BUY — CONDITIONAL CHOICE'),
-          const SizedBox(height: 16),
           SmartFoodCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text('Milestone 5A Core Ready', style: TextStyle(fontWeight: FontWeight.bold)),
-                SizedBox(height: 6),
-                Text(
-                  'Authentication, session persistence, Material 3 light/dark themes, and English/Kannada/Hindi localization are active. Barcode, OCR, recommendations, grocery estimates, PDF reports, and complaints connect in Milestones 5B–5E.',
-                ),
-              ],
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => BarcodeScannerScreen(appState: widget.appState)),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.qr_code_scanner, size: 32),
+              title: Text('Scan Barcode', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('Use camera or enter EAN/UPC barcode manually'),
+              trailing: Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SmartFoodCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => LabelScannerScreen(appState: widget.appState)),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.document_scanner_outlined, size: 32),
+              title: Text('Scan Food Label (OCR)', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('Capture camera or gallery photo, extract & edit text'),
+              trailing: Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SmartFoodCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => ProductSearchScreen(appState: widget.appState)),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.search_rounded, size: 32),
+              title: Text('Search Product Database', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('Search Open Food Facts and cached products'),
+              trailing: Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SmartFoodCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => LabelScannerScreen(appState: widget.appState, startManualMode: true)),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.edit_note, size: 32),
+              title: Text('Manual Label Entry', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('Enter ingredients and nutrition table manually'),
+              trailing: Icon(Icons.chevron_right),
             ),
           ),
         ],
       ),
-      // Tab 1: History
-      const EmptyStateView(
-        icon: Icons.history,
-        title: 'Scan & Recommendation History',
-        subtitle: 'Your food label scans and verdicts will appear here (Milestone 5D).',
-      ),
-      // Tab 2: Scan
-      const EmptyStateView(
-        icon: Icons.qr_code_scanner,
-        title: 'Barcode & Label Scanner',
-        subtitle: 'Camera barcode and OCR label scanning connect in Milestone 5B.',
-      ),
       // Tab 3: Saved
       const EmptyStateView(
         icon: Icons.bookmark_border,
-        title: 'Saved Products & Reports',
-        subtitle: 'Favorites, grocery lists, and downloaded PDF reports appear here (Milestone 5D).',
+        title: 'Saved Products, Grocery & Reports',
+        subtitle: 'Favorites, grocery bill estimates, and PDF reports connect in Milestone 5D.',
       ),
       // Tab 4: Profile & Settings
       ListView(
@@ -80,7 +134,33 @@ class _MainShellState extends State<MainShell> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          SmartFoodCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => HealthProfileScreen(appState: widget.appState)),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.favorite_outline),
+              title: Text('Personal Health Profile'),
+              subtitle: Text('Optional conditions, allergies, diet & goals'),
+              trailing: Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SmartFoodCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => FamilyProfilesScreen(appState: widget.appState)),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.group_outlined),
+              title: Text('Family Profiles'),
+              subtitle: Text('Manage independent household screening profiles'),
+              trailing: Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 12),
           SmartFoodCard(
             child: Column(
               children: [

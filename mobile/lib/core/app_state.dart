@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/auth_models.dart';
+import '../models/customer_models.dart';
 import 'api_client.dart';
 import 'l10n.dart';
 
@@ -50,6 +51,10 @@ class AppState extends ChangeNotifier {
   bool _hasSeenOnboarding = false;
   ThemeMode _themeMode = ThemeMode.light;
   String _languageCode = 'en';
+  HealthProfileModel? _healthProfile;
+  List<FamilyProfileModel> _familyProfiles = const [];
+  String? _activeFamilyProfileId; // null means personal profile
+  List<Map<String, dynamic>> _recentScans = const [];
 
   AppState({TokenStore? tokenStore, http.Client? httpClient})
       : _tokenStore = tokenStore ?? SecureTokenStore() {
@@ -67,6 +72,32 @@ class AppState extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   String get languageCode => _languageCode;
   AppL10n get l10n => AppL10n(_languageCode);
+  HealthProfileModel? get healthProfile => _healthProfile;
+  List<FamilyProfileModel> get familyProfiles => _familyProfiles;
+  String? get activeFamilyProfileId => _activeFamilyProfileId;
+  List<Map<String, dynamic>> get recentScans => _recentScans;
+
+  FamilyProfileModel? get activeFamilyProfile {
+    if (_activeFamilyProfileId == null) return null;
+    for (final fp in _familyProfiles) {
+      if (fp.id == _activeFamilyProfileId) return fp;
+    }
+    return null;
+  }
+
+  String get activeProfileLabel {
+    final fam = activeFamilyProfile;
+    if (fam != null) return '${fam.memberName} (${fam.relationshipLabel})';
+    if (_healthProfile != null) return _user?.name ?? 'Personal Health Profile';
+    return 'General Consumer';
+  }
+
+  Map<String, dynamic>? get activeScreeningProfileMap {
+    final fam = activeFamilyProfile;
+    if (fam != null) return fam.toScreeningMap();
+    if (_healthProfile != null) return _healthProfile!.toScreeningMap(_user?.name ?? 'Personal');
+    return null;
+  }
 
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
@@ -185,6 +216,71 @@ class AppState extends ChangeNotifier {
     _user = session.user;
     await _tokenStore.write(_kAccessKey, _accessToken!);
     await _tokenStore.write(_kRefreshKey, _refreshToken!);
+    await loadCustomerContext();
+    notifyListeners();
+  }
+
+  Future<void> loadCustomerContext() async {
+    if (!isAuthenticated) return;
+    try {
+      final hpJson = await api.getJson('/customer/health-profile', authenticated: true);
+      if (hpJson.containsKey('conditions')) {
+        _healthProfile = HealthProfileModel.fromJson(hpJson);
+      } else {
+        _healthProfile = null;
+      }
+    } catch (_) {}
+
+    try {
+      final famList = await api.getList('/customer/family-profiles', authenticated: true);
+      _familyProfiles = famList
+          .whereType<Map<String, dynamic>>()
+          .map(FamilyProfileModel.fromJson)
+          .toList();
+    } catch (_) {}
+
+    try {
+      final hist = await api.getList('/recommendations/history', authenticated: true);
+      _recentScans = hist.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {}
+
+    notifyListeners();
+  }
+
+  void selectActiveFamilyProfile(String? familyProfileId) {
+    _activeFamilyProfileId = familyProfileId;
+    notifyListeners();
+  }
+
+  Future<void> saveHealthProfile(Map<String, dynamic> payload) async {
+    final res = await api.putJson('/customer/health-profile', payload);
+    _healthProfile = HealthProfileModel.fromJson(res);
+    notifyListeners();
+  }
+
+  Future<void> deleteHealthProfile() async {
+    await api.deleteJson('/customer/health-profile');
+    _healthProfile = null;
+    notifyListeners();
+  }
+
+  Future<void> createFamilyProfile(Map<String, dynamic> payload) async {
+    final res = await api.postJson('/customer/family-profiles', payload, authenticated: true);
+    _familyProfiles = [..._familyProfiles, FamilyProfileModel.fromJson(res)];
+    notifyListeners();
+  }
+
+  Future<void> updateFamilyProfile(String id, Map<String, dynamic> payload) async {
+    final res = await api.patchJson('/customer/family-profiles/$id', payload);
+    final updated = FamilyProfileModel.fromJson(res);
+    _familyProfiles = _familyProfiles.map((e) => e.id == id ? updated : e).toList();
+    notifyListeners();
+  }
+
+  Future<void> deleteFamilyProfile(String id) async {
+    await api.deleteJson('/customer/family-profiles/$id');
+    _familyProfiles = _familyProfiles.where((e) => e.id != id).toList();
+    if (_activeFamilyProfileId == id) _activeFamilyProfileId = null;
     notifyListeners();
   }
 
@@ -192,6 +288,10 @@ class AppState extends ChangeNotifier {
     _accessToken = null;
     _refreshToken = null;
     _user = null;
+    _healthProfile = null;
+    _familyProfiles = const [];
+    _activeFamilyProfileId = null;
+    _recentScans = const [];
     await _tokenStore.delete(_kAccessKey);
     await _tokenStore.delete(_kRefreshKey);
   }

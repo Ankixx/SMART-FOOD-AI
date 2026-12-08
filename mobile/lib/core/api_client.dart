@@ -72,6 +72,59 @@ class ApiClient {
     }, authenticated: authenticated);
   }
 
+  Future<Map<String, dynamic>> putJson(
+    String path,
+    Map<String, dynamic> body, {
+    bool authenticated = true,
+  }) async {
+    return _sendWithRetry(() async {
+      final headers = await _headers(authenticated: authenticated);
+      return _http
+          .put(_uri(path), headers: headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+    }, authenticated: authenticated);
+  }
+
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    required String filePath,
+    String fieldName = 'file',
+    Map<String, String>? fields,
+    bool authenticated = false,
+  }) async {
+    try {
+      final req = http.MultipartRequest('POST', _uri(path));
+      if (authenticated && getAccessToken != null) {
+        final token = await getAccessToken!();
+        if (token != null && token.isNotEmpty) {
+          req.headers['Authorization'] = 'Bearer $token';
+        }
+      }
+      if (fields != null) {
+        req.fields.addAll(fields);
+      }
+      req.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
+      final streamed = await _http.send(req).timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamed);
+      return _decodeResponse(response);
+    } on TimeoutException {
+      throw const ApiException(408, 'Upload timed out. Please try a clearer or smaller image.');
+    } on SocketException {
+      throw const ApiException(503, 'Cannot reach SmartFood AI server. Check API URL and network.');
+    }
+  }
+
+  Future<List<dynamic>> getList(
+    String path, {
+    Map<String, String>? query,
+    bool authenticated = true,
+  }) async {
+    final res = await getJson(path, query: query, authenticated: authenticated);
+    final data = res['data'];
+    if (data is List<dynamic>) return data;
+    return const [];
+  }
+
   Future<Map<String, dynamic>> deleteJson(
     String path, {
     Map<String, dynamic>? body,

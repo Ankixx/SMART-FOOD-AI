@@ -8,6 +8,11 @@ import 'package:smartfood_ai/core/app_state.dart';
 import 'package:smartfood_ai/core/l10n.dart';
 import 'package:smartfood_ai/main.dart';
 import 'package:smartfood_ai/screens/auth_screens.dart';
+import 'package:smartfood_ai/screens/family_profiles_screen.dart';
+import 'package:smartfood_ai/screens/health_profile_screen.dart';
+import 'package:smartfood_ai/screens/home_dashboard_screen.dart';
+import 'package:smartfood_ai/screens/product_result_screen.dart';
+import 'package:smartfood_ai/screens/product_search_screen.dart';
 import 'package:smartfood_ai/widgets/common_widgets.dart';
 
 void main() {
@@ -56,5 +61,63 @@ void main() {
     for (final v in verdicts) {
       expect(find.text(v), findsOneWidget);
     }
+  });
+
+  testWidgets('Milestone 5B Dashboard, HealthProfile, FamilyProfiles, Search & Result render cleanly', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final fakeClient = MockClient((request) async => http.Response('{"products":[]}', 200));
+    final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeDashboardScreen(appState: appState, onNavigateTab: (_) {}),
+        ),
+      ),
+    );
+    expect(find.text('Quick Actions'), findsOneWidget);
+    expect(find.text('Barcode Scan'), findsOneWidget);
+    expect(find.text('Product Search'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(home: HealthProfileScreen(appState: appState)));
+    expect(find.text('Optional Health Profile'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump();
+    expect(find.text('Save Health Profile'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(home: FamilyProfilesScreen(appState: appState)));
+    expect(find.text('Family Profiles'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(home: ProductSearchScreen(appState: appState)));
+    expect(find.text('Product Search'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProductResultScreen(
+          appState: appState,
+          product: const {
+            'name': 'Test Oats',
+            'nutrition': {
+              'basis_detected': 'per_100g',
+              'nutrients': {
+                'energy_kcal': {'value': 375.0, 'unit': 'kcal', 'status': 'verified'},
+                'trans_fat_g': {'value': null, 'unit': 'g', 'status': 'unavailable'},
+              },
+            },
+          },
+          recommendation: const {
+            'verdict': 'BUY — CONDITIONAL CHOICE',
+            'simple_explanation': 'Clean oats.',
+            'main_reasons': ['No concerns found.'],
+            'missing_information': [],
+            'verification_instructions': ['Check pack.'],
+            'limitations': ['Prototype screening rules.'],
+          },
+        ),
+      ),
+    );
+    expect(find.text('Test Oats'), findsOneWidget);
+    expect(find.text('Unavailable'), findsOneWidget);
+    expect(find.text('BUY — CONDITIONAL CHOICE'), findsOneWidget);
   });
 }
