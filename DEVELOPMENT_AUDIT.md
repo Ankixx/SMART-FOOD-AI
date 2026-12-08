@@ -71,6 +71,16 @@ Settings now resolve the backend environment file from the module location. The 
 - **ML Evaluations (Held-Out Test Splits, 0 leakage)**: `nova_tfidf_logreg` `v1.0.0` Accuracy `0.8631` (Macro F1 `0.8410`); `nutrition_rf` `v1.0.0` Accuracy `0.8090` (Macro F1 `0.8082`).
 
 ## 5. Next Priority (Administrator Milestone 6B)
+## 6. Phase 6B Verification Snapshot
+- Live PostgreSQL migration head: `f3b7c2a91d40`.
+- Backend: additive catalog and nutrition-review APIs are registered in OpenAPI and live `/api/v1/health/ready` reports `ready` / `connected`.
+- Backend offline suite: `52 passed, 1 deselected`.
+- Focused Phase 6A/6B administrator suite: `11 passed`.
+- Administrator frontend: lint passed; Vitest `7/7 passed`; Vite production build succeeded.
+- Administrator panel: HTTP probe at `http://localhost:5174` returned `200`.
+- Browser-authenticated visual verification remains pending because no administrator password was requested and no browser automation session was started.
+
+## 7. Next Priority
 - Tracked against [REQUIREMENTS_TRACEABILITY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SMART-FOOD-AI/docs/REQUIREMENTS_TRACEABILITY.md) (REQ-01 through REQ-34).
-- Continue the planned administrator catalog, complaint review, reporting, and operational control workflows.
+- Continue the planned administrator complaint review, reporting, rules, ML operations, release and website governance workflows.
 - Milestone 5D remains pending separately: Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites.

@@ -22,6 +22,11 @@ from app.db.models import (
     User,
     UserRole,
     UserSession,
+    AdditiveReference,
+    AllergenReference,
+    IngredientReference,
+    NutritionCorrection,
+    ProductNutritionFact,
 )
 
 
@@ -331,3 +336,183 @@ def test_audit_log_pagination_filters_and_immutability(client, db_session):
     except ValueError as exc:
         assert "immutable" in str(exc)
         db_session.rollback()
+
+
+def test_phase6b_customer_status_and_session_revocation(client, db_session):
+    clear_admin_rate_limits()
+    _create_admin(db_session)
+    customer = User(
+        role=UserRole.CUSTOMER,
+        name="Masked Customer",
+        email="masked@example.com",
+        phone="+919876543210",
+        password_hash=hash_password("CustomerPass!2026"),
+    )
+    db_session.add(customer)
+    db_session.flush()
+    session = UserSession(
+        user_id=customer.id,
+        refresh_token_hash="x" * 128,
+        device_info="test browser",
+        expires_at=utcnow() + timedelta(hours=1),
+    )
+    db_session.add(session)
+    db_session.commit()
+
+    login = _login(client)
+    headers = _bearer(login)
+    listed = client.get("/api/v1/admin/customers?q=masked", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 1
+    assert listed.json()["items"][0]["phone_masked"] != customer.phone
+    assert "3210" in listed.json()["items"][0]["phone_masked"]
+
+    revoke = client.post(f"/api/v1/admin/customers/{customer.id}/revoke-sessions", headers=headers)
+    assert revoke.status_code == 200
+    assert revoke.json()["revoked_count"] == 1
+    db_session.refresh(session)
+    assert session.revoked_at is not None
+
+    status_change = client.patch(
+        f"/api/v1/admin/customers/{customer.id}/status",
+        json={"is_active": False},
+        headers=headers,
+    )
+    assert status_change.status_code == 200
+    assert status_change.json()["is_active"] is False
+    assert db_session.scalar(select(AuditLog.id).where(AuditLog.action == "customer.account.status_changed")) is not None
+
+
+def test_phase6b_product_duplicate_barcode_nutrition_and_archive(client, db_session):
+    clear_admin_rate_limits()
+    _create_admin(db_session)
+    headers = _bearer(_login(client))
+    payload = {
+        "barcode": "8901058885859",
+        "name": "Oats Biscuit",
+        "brand": "Test Brand",
+        "category": "biscuits",
+        "quantity_text": "200 g",
+        "nutrition_basis": "per_100g",
+        "verification_status": "verified",
+        "ingredients_raw": "oats, sugar",
+        "allergens": ["gluten"],
+        "additives": [],
+        "data_sources": ["label"],
+        "nutrition_facts": [
+            {"nutrient_key": "protein", "value": None, "unit": "g", "basis": "per_100g", "status": "unavailable", "source": "manual", "confidence": None}
+        ],
+    }
+    created = client.post("/api/v1/admin/products", json=payload, headers=headers)
+    assert created.status_code == 201
+    assert created.json()["nutrition_facts"][0]["value"] is None
+
+    duplicate = client.post("/api/v1/admin/products", json=payload, headers=headers)
+    assert duplicate.status_code == 409
+
+    product_id = created.json()["id"]
+    bad_barcode = client.put(
+        f"/api/v1/admin/products/{product_id}",
+        json={**payload, "barcode": "123"},
+        headers=headers,
+    )
+    assert bad_barcode.status_code == 422
+
+    archived = client.post(f"/api/v1/admin/products/{product_id}/archive", headers=headers)
+    assert archived.status_code == 200
+    assert archived.json()["is_archived"] is True
+    assert db_session.scalar(select(AuditLog.id).where(AuditLog.action == "product.archived")) is not None
+
+
+def test_phase6b_kb_entries_and_nutrition_correction_review(client, db_session):
+    clear_admin_rate_limits()
+    super_admin = _create_admin(db_session)
+    headers = _bearer(_login(client))
+    ingredient = client.post(
+        "/api/v1/admin/ingredients",
+        json={
+            "canonical_name": "Test oats",
+            "aliases": ["oats"],
+            "category": "cereal",
+            "is_vegan": True,
+            "is_vegetarian": True,
+            "description": "A test ingredient description.",
+            "allergen_associations": [],
+            "evidence_references": ["test-reference"],
+            "verification_status": "verified",
+        },
+        headers=headers,
+    )
+    assert ingredient.status_code == 201
+    assert db_session.scalar(select(IngredientReference.id).where(IngredientReference.canonical_name == "Test oats")) is not None
+
+    additive = client.post(
+        "/api/v1/admin/additives",
+        json={
+            "code": "E999",
+            "e_code": "E999",
+            "name": "Test additive",
+            "alternative_names": ["Test stabilizer"],
+            "functional_class": "stabilizer",
+            "purpose_explanation": "Provides a neutral test processing purpose.",
+            "dietary_considerations": ["verify local source"],
+            "evidence_references": ["test-reference"],
+            "verification_status": "verified",
+        },
+        headers=headers,
+    )
+    assert additive.status_code == 201
+
+    allergen = client.post(
+        "/api/v1/admin/allergens",
+        json={
+            "code": "test_gluten",
+            "name": "Test gluten",
+            "synonyms": ["wheat"],
+            "category": "priority",
+            "associated_ingredients": ["wheat"],
+            "explicit_declarations": ["contains wheat"],
+            "precautionary_declarations": ["may contain wheat"],
+            "evidence_references": ["test-reference"],
+            "verification_status": "verified",
+        },
+        headers=headers,
+    )
+    assert allergen.status_code == 201
+
+    product = Product(name="Correction product", barcode="8901058885856")
+    customer = User(
+        role=UserRole.CUSTOMER,
+        name="Submitter",
+        email="submitter@example.com",
+        phone="+919876543211",
+        password_hash=hash_password("CustomerPass!2026"),
+    )
+    db_session.add_all([product, customer])
+    db_session.flush()
+    correction = NutritionCorrection(
+        product_id=product.id,
+        submitted_by_user_id=customer.id,
+        field_name="protein",
+        old_value="5",
+        new_value="7.5",
+        status="pending",
+        reason="Verified against the original label.",
+        unit="g",
+        basis="per_100g",
+        evidence_paths=["test-label.png"],
+    )
+    db_session.add(correction)
+    db_session.commit()
+
+    approved = client.post(
+        f"/api/v1/admin/nutrition-corrections/{correction.id}/approve",
+        json={"review_reason": "Label evidence is clear and consistent."},
+        headers=headers,
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+    fact = db_session.scalar(select(ProductNutritionFact).where(ProductNutritionFact.product_id == product.id))
+    assert fact is not None
+    assert float(fact.value) == 7.5
+    assert fact.status.value == "verified"

@@ -183,6 +183,11 @@ class Product(Base, TimestampMixin):
     ingredients_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_primary: Mapped[str] = mapped_column(String(64), default="manual", nullable=False)
     verification_status: Mapped[str] = mapped_column(String(32), default="provisional", nullable=False)
+    image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    allergens: Mapped[list] = json_list()
+    additives: Mapped[list] = json_list()
+    data_sources: Mapped[list] = json_list()
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     nutrition_facts: Mapped[list["ProductNutritionFact"]] = relationship(
         back_populates="product", cascade="all, delete-orphan"
@@ -218,6 +223,10 @@ class IngredientReference(Base, TimestampMixin):
     is_vegan: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     is_vegetarian: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    allergen_associations: Mapped[list] = json_list()
+    evidence_references: Mapped[list] = json_list()
+    verification_status: Mapped[str] = mapped_column(String(32), default="provisional", nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class AdditiveReference(Base, TimestampMixin):
@@ -229,6 +238,12 @@ class AdditiveReference(Base, TimestampMixin):
     functional_class: Mapped[str] = mapped_column(String(80), nullable=False)
     purpose_explanation: Mapped[str] = mapped_column(Text, nullable=False)
     regulatory_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    alternative_names: Mapped[list] = json_list()
+    dietary_considerations: Mapped[list] = json_list()
+    e_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    evidence_references: Mapped[list] = json_list()
+    verification_status: Mapped[str] = mapped_column(String(32), default="provisional", nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class AllergenReference(Base, TimestampMixin):
@@ -239,6 +254,13 @@ class AllergenReference(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     synonyms: Mapped[list] = json_list()
     severity_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    associated_ingredients: Mapped[list] = json_list()
+    explicit_declarations: Mapped[list] = json_list()
+    precautionary_declarations: Mapped[list] = json_list()
+    evidence_references: Mapped[list] = json_list()
+    verification_status: Mapped[str] = mapped_column(String(32), default="provisional", nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class NutritionCorrection(Base):
@@ -253,6 +275,10 @@ class NutritionCorrection(Base):
     new_value: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    basis: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    evidence_paths: Mapped[list] = json_list()
+    review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

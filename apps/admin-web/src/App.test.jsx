@@ -64,6 +64,22 @@ function defaultFetch({ loginStatus = 200, permissions: rolePermissions = permis
     if (url.endsWith("/admin/auth/login")) return jsonResponse(loginStatus === 200 ? { ...loginBody, permissions: rolePermissions } : { detail: "Invalid administrator email or password." }, loginStatus);
     if (url.endsWith("/admin/dashboard/metrics")) return jsonResponse(dashboardBody);
     if (url.endsWith("/admin/dashboard/health")) return jsonResponse(healthBody);
+    if (url.includes("/admin/customers")) return jsonResponse({
+      items: [{
+        id: "b5d48b0a-7b9f-49f1-a9c1-cf7efc54a720",
+        name: "Test Customer",
+        email: "test.customer@example.com",
+        phone_masked: "91••••••3210",
+        created_at: "2026-12-01T10:00:00Z",
+        updated_at: "2026-12-09T10:00:00Z",
+        is_active: true,
+        is_email_verified: true,
+        last_activity_at: "2026-12-09T09:00:00Z",
+      }],
+      total: 1,
+      offset: 0,
+      limit: 25,
+    });
     if (url.endsWith("/admin/auth/logout")) return jsonResponse({ message: "Administrator session ended." });
     return jsonResponse({ detail: "Not found." }, 404);
   });
@@ -102,6 +118,18 @@ describe("administrator console", () => {
     expect(screen.getByText("NOVA classification")).toBeInTheDocument();
     expect(screen.getByText("86.00%")).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("/admin/dashboard/metrics"), expect.objectContaining({ credentials: "include", cache: "no-store" }));
+  });
+
+  it("opens the customer management route and renders masked customer data", async () => {
+    defaultFetch();
+    renderRoutes();
+    await fillLogin();
+    fireEvent.click(screen.getByRole("button", { name: /sign in securely/i }));
+    await screen.findByRole("heading", { name: /Food analysis activity/i });
+    fireEvent.click(screen.getByRole("link", { name: "Customers" }));
+    expect(await screen.findByRole("heading", { name: "Customers" })).toBeInTheDocument();
+    expect(await screen.findByText("Test Customer")).toBeInTheDocument();
+    expect(screen.getByText("91••••••3210")).toBeInTheDocument();
   });
 
   it("shows the protected-route permission state for a role without audit access", async () => {

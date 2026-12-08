@@ -1,0 +1,36 @@
+{
+  "ingredients": [
+    {
+      "canonical_name": "Test oats",
+      "aliases": [
+        "oats"
+      ],
+      "category": "cereal",
+      "is_vegan": true,
+      "is_vegetarian": true,
+      "description": "A test ingredient description."
+    }
+  ],
+  "additives": [
+    {
+      "code": "999",
+      "e_code": "E999",
+      "name": "Test additive",
+      "aliases": [
+        "Test stabilizer"
+      ],
+      "functional_class": "stabilizer",
+      "purpose_explanation": "Provides a neutral test processing purpose."
+    }
+  ],
+  "allergens": [
+    {
+      "code": "test_gluten",
+      "name": "Test gluten",
+      "synonyms": [
+        "wheat"
+      ],
+      "severity_notes": null
+    }
+  ]
+}

@@ -134,11 +134,12 @@ function LoginPage() {
 
 const NAVIGATION = [
   { label: "Dashboard", icon: "dashboard", path: "/dashboard" },
-  { label: "Customers", icon: "users", pending: "6B" },
-  { label: "Products", icon: "box", pending: "6B" },
-  { label: "Ingredients", icon: "flask", pending: "6B" },
-  { label: "Additives", icon: "flask", pending: "6B" },
-  { label: "Allergens", icon: "shield", pending: "6B" },
+  { label: "Customers", icon: "users", path: "/customers", permission: "administrators:read" },
+  { label: "Products", icon: "box", path: "/products", permission: "products:read" },
+  { label: "Ingredients", icon: "flask", path: "/ingredients", permission: "ingredients:read" },
+  { label: "Additives", icon: "flask", path: "/additives", permission: "additives:read" },
+  { label: "Allergens", icon: "shield", path: "/allergens", permission: "allergens:read" },
+  { label: "Nutrition corrections", icon: "flask", path: "/nutrition-corrections", permission: "products:read" },
   { label: "Recommendation rules", icon: "settings", pending: "6C" },
   { label: "ML models", icon: "chart", pending: "6C" },
   { label: "Complaints", icon: "file", pending: "6D" },
@@ -205,7 +206,16 @@ function AdminShell() {
     try { await logout(); } finally { navigate("/login", { replace: true }); }
   }
 
-  const title = location.pathname === "/administrators" ? "Administrators" : location.pathname === "/audit-logs" ? "Audit logs" : location.pathname === "/sessions" ? "Sessions" : "Dashboard";
+  const title = location.pathname === "/administrators" ? "Administrators"
+    : location.pathname === "/audit-logs" ? "Audit logs"
+    : location.pathname === "/sessions" ? "Sessions"
+    : location.pathname === "/customers" ? "Customers"
+    : location.pathname === "/products" ? "Products"
+    : location.pathname === "/ingredients" ? "Ingredients"
+    : location.pathname === "/additives" ? "Additives"
+    : location.pathname === "/allergens" ? "Allergens"
+    : location.pathname === "/nutrition-corrections" ? "Nutrition corrections"
+    : "Dashboard";
 
   return (
     <div className={`admin-app ${collapsed ? "shell-collapsed" : ""}`}>
@@ -502,6 +512,279 @@ function Toast({ message, onClose }) {
   return <div className="toast" role="status"><span className="toast-check">✓</span>{message}<button onClick={onClose} aria-label="Dismiss notification"><Icon name="close" size={15} /></button></div>;
 }
 
+function CustomersPage() {
+  const { request, permissions } = useAuth();
+  const [page, setPage] = useState({ items: [], total: 0, offset: 0, limit: 25 });
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [pending, setPending] = useState(null);
+  const [detail, setDetail] = useState(null);
+
+  const load = useCallback(async (offset = 0) => {
+    setLoading(true); setError("");
+    const params = new URLSearchParams({ offset: String(offset), limit: "25" });
+    if (q.trim()) params.set("q", q.trim());
+    if (statusFilter !== "all") params.set("status", statusFilter);
+    try { setPage(await request(`/admin/customers?${params}`)); }
+    catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [q, statusFilter, request]);
+  useEffect(() => { load(0); }, [load]);
+
+  async function applyStatus() {
+    if (!pending) return;
+    try {
+      await request(`/admin/customers/${pending.id}/status`, { method: "PATCH", body: { is_active: pending.is_active } });
+      setToast(pending.is_active ? "Customer account activated." : "Customer account deactivated and sessions revoked.");
+      await load(page.offset);
+    } catch (err) { setToast(err.message); }
+    setPending(null);
+  }
+
+  async function revokeSessions(row) {
+    try {
+      const result = await request(`/admin/customers/${row.id}/revoke-sessions`, { method: "POST" });
+      setToast(`${result.revoked_count} customer session(s) revoked.`);
+    } catch (err) { setToast(err.message); }
+  }
+
+  return <section className="content-page">
+    <div className="page-intro"><p className="eyebrow">CUSTOMER ADMINISTRATION</p><h1>Customers</h1><p>Account status and session controls. Health and family profiles are not exposed.</p></div>
+    {toast && <Toast message={toast} onClose={() => setToast("")} />}
+    <section className="panel"><div className="audit-filters">
+      <label>Search<input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Name or email" maxLength={120} /></label>
+      <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All accounts</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="deleted">Deleted</option></select></label>
+      <button className="button button-primary" onClick={() => load(0)}><Icon name="search" size={15} />Search</button>
+    </div>
+      {loading ? <div className="inline-loading"><span className="spinner" />Loading customers…</div> : error ? <div className="inline-error">{error}</div> : <><div className="table-scroll"><table className="data-table"><thead><tr><th>Customer</th><th>Phone</th><th>Registered</th><th>Verification</th><th>Status</th><th>Last activity</th><th>Actions</th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id}>
+        <td><strong>{row.name}</strong><small>{row.email}</small></td><td>{row.phone_masked}</td><td>{new Date(row.created_at).toLocaleDateString()}</td>
+        <td><StatusPill status={row.is_email_verified ? "verified" : "unverified"} /></td><td><StatusPill status={row.is_active ? "active" : "inactive"} /></td>
+        <td>{row.last_activity_at ? new Date(row.last_activity_at).toLocaleString() : "No recorded activity"}</td>
+        <td><div className="row-actions"><button className="text-button" onClick={() => setDetail(row)}>Details</button>{permissions.includes("administrators:write") && <><button className="text-button" onClick={() => revokeSessions(row)}>Revoke sessions</button><button className={`text-button ${row.is_active ? "text-danger" : ""}`} onClick={() => setPending({ id: row.id, name: row.name, is_active: !row.is_active })}>{row.is_active ? "Deactivate" : "Activate"}</button></>}</div></td>
+      </tr>)}</tbody></table></div>{!page.items.length && <EmptyInline>No customer accounts match this view.</EmptyInline>}
+      <div className="pagination"><span>{page.total ? `${page.offset + 1}–${Math.min(page.offset + page.limit, page.total)} of ${page.total}` : "No customers"}</span><div><button className="button button-secondary" disabled={page.offset === 0} onClick={() => load(Math.max(0, page.offset - page.limit))}>Previous</button><button className="button button-secondary" disabled={page.offset + page.limit >= page.total} onClick={() => load(page.offset + page.limit)}>Next</button></div></div></>}
+    </section>
+    {pending && <ConfirmDialog title={pending.is_active ? "Activate customer?" : "Deactivate customer?"} body={`${pending.name}'s account ${pending.is_active ? "will be activated" : "will be deactivated and existing sessions revoked"}.`} confirmLabel="Confirm" onCancel={() => setPending(null)} onConfirm={applyStatus} />}
+    {detail && <ConfirmDialog title={detail.name} body={`Email: ${detail.email}\nPhone: ${detail.phone_masked}\nRegistered: ${new Date(detail.created_at).toLocaleString()}\nEmail verified: ${detail.is_email_verified ? "Yes" : "No"}\nAccount: ${detail.is_active ? "Active" : "Inactive"}`} confirmLabel="Close" onCancel={() => setDetail(null)} onConfirm={() => setDetail(null)} />}
+  </section>;
+}
+
+function ProductForm({ initial, onCancel, onSave }) {
+  const [form, setForm] = useState(initial || { name: "", brand: "", barcode: "", category: "", quantity_text: "", serving_size_g: "", ingredients_raw: "", verification_status: "provisional", nutrition_basis: "per_100g", allergens: [], additives: [], data_sources: [], nutrition_facts: [] });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  function set(key, value) { setForm((old) => ({ ...old, [key]: value })); }
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setError("");
+    const body = { ...form, serving_size_g: form.serving_size_g ? Number(form.serving_size_g) : null,
+      allergens: typeof form.allergens === "string" ? form.allergens.split(",").map((value) => value.trim()).filter(Boolean) : form.allergens,
+      additives: typeof form.additives === "string" ? form.additives.split(",").map((value) => value.trim()).filter(Boolean) : form.additives,
+      data_sources: typeof form.data_sources === "string" ? form.data_sources.split(",").map((value) => value.trim()).filter(Boolean) : form.data_sources,
+    };
+    try { await onSave(body); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  return <div className="dialog-backdrop"><section className="management-dialog" role="dialog" aria-modal="true"><div className="panel-heading"><div><p className="eyebrow">PRODUCT CATALOG</p><h2>{initial ? "Edit product" : "Create product"}</h2></div></div>
+    <form className="management-form" onSubmit={submit}>
+      <label>Name *<input value={form.name} onChange={(event) => set("name", event.target.value)} required maxLength={255} /></label>
+      <label>Brand<input value={form.brand || ""} onChange={(event) => set("brand", event.target.value)} maxLength={160} /></label>
+      <label>Barcode<input value={form.barcode || ""} onChange={(event) => set("barcode", event.target.value)} maxLength={64} placeholder="EAN-13 / UPC-A" /></label>
+      <label>Category<input value={form.category || ""} onChange={(event) => set("category", event.target.value)} maxLength={120} /></label>
+      <label>Quantity<input value={form.quantity_text || ""} onChange={(event) => set("quantity_text", event.target.value)} maxLength={64} /></label>
+      <label>Serving size (g)<input type="number" min="0" step="0.1" value={form.serving_size_g || ""} onChange={(event) => set("serving_size_g", event.target.value)} /></label>
+      <label>Nutrition basis<select value={form.nutrition_basis || "per_100g"} onChange={(event) => set("nutrition_basis", event.target.value)}><option value="per_100g">Per 100 g</option><option value="per_100ml">Per 100 ml</option><option value="per_serving">Per serving</option></select></label>
+      <label>Verification<select value={form.verification_status || "provisional"} onChange={(event) => set("verification_status", event.target.value)}><option value="provisional">Provisional OCR</option><option value="unverified">Unverified</option><option value="verified">Verified</option></select></label>
+      <label className="form-span">Ingredients<textarea value={form.ingredients_raw || ""} onChange={(event) => set("ingredients_raw", event.target.value)} /></label>
+      <label>Allergens (comma separated)<input value={typeof form.allergens === "string" ? form.allergens : (form.allergens || []).join(", ")} onChange={(event) => set("allergens", event.target.value)} /></label>
+      <label>Additives (comma separated)<input value={typeof form.additives === "string" ? form.additives : (form.additives || []).join(", ")} onChange={(event) => set("additives", event.target.value)} /></label>
+      <label className="form-span">Data sources (comma separated)<input value={typeof form.data_sources === "string" ? form.data_sources : (form.data_sources || []).join(", ")} onChange={(event) => set("data_sources", event.target.value)} /></label>
+      {error && <div className="form-error form-span" role="alert"><span>!</span>{error}</div>}
+      <div className="dialog-actions form-span"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button className="button button-primary" type="submit" disabled={busy || !form.name.trim()}>{busy ? "Saving…" : "Save product"}</button></div>
+    </form>
+  </section></div>;
+}
+
+function ProductsPage() {
+  const { request, permissions } = useAuth();
+  const [page, setPage] = useState({ items: [], total: 0, offset: 0, limit: 25 });
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [form, setForm] = useState(null);
+  const [archive, setArchive] = useState(null);
+
+  const load = useCallback(async (offset = 0) => {
+    setLoading(true); setError("");
+    const params = new URLSearchParams({ offset: String(offset), limit: "25" });
+    if (q.trim()) params.set("q", q.trim());
+    try { setPage(await request(`/admin/products?${params}`)); } catch (err) { setError(err.message); } finally { setLoading(false); }
+  }, [q, request]);
+  useEffect(() => { load(0); }, [load]);
+
+  async function save(body) {
+    if (form?.id) await request(`/admin/products/${form.id}`, { method: "PUT", body });
+    else await request("/admin/products", { method: "POST", body });
+    setToast(form?.id ? "Product updated." : "Product created."); setForm(null); await load(page.offset);
+  }
+  async function confirmArchive() {
+    try { await request(`/admin/products/${archive.id}/archive`, { method: "POST" }); setToast("Product archived safely."); await load(page.offset); }
+    catch (err) { setToast(err.message); }
+    setArchive(null);
+  }
+
+  return <section className="content-page"><div className="page-intro page-intro-row"><div><p className="eyebrow">CATALOG GOVERNANCE</p><h1>Products</h1><p>Search, create, edit and safely archive product variants.</p></div>{permissions.includes("products:write") && <button className="button button-primary" onClick={() => setForm({})}>Create product</button>}</div>
+    {toast && <Toast message={toast} onClose={() => setToast("")} />}
+    <section className="panel"><div className="audit-filters"><label>Search<input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Name, brand or barcode" maxLength={120} /></label><button className="button button-primary" onClick={() => load(0)}><Icon name="search" size={15} />Search</button></div>
+      {loading ? <div className="inline-loading"><span className="spinner" />Loading products…</div> : error ? <div className="inline-error">{error}</div> : <><div className="table-scroll"><table className="data-table"><thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th>Basis</th><th>Verification</th><th>Updated</th><th>Actions</th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.brand || "Brand unavailable"} · {row.quantity_text || "Quantity unavailable"}</small></td><td>{row.barcode || "—"}</td><td>{row.category || "—"}</td><td>{row.nutrition_basis}</td><td><StatusPill status={row.verification_status} /></td><td>{new Date(row.updated_at).toLocaleDateString()}</td><td><div className="row-actions">{permissions.includes("products:write") && <><button className="text-button" onClick={() => setForm(row)}>Edit</button><button className="text-button text-danger" disabled={row.is_archived} onClick={() => setArchive(row)}>{row.is_archived ? "Archived" : "Archive"}</button></>}</div></td></tr>)}</tbody></table></div>{!page.items.length && <EmptyInline>No products match this view.</EmptyInline>}<div className="pagination"><span>{page.total ? `${page.offset + 1}–${Math.min(page.offset + page.limit, page.total)} of ${page.total}` : "No products"}</span><div><button className="button button-secondary" disabled={page.offset === 0} onClick={() => load(page.offset - page.limit)}>Previous</button><button className="button button-secondary" disabled={page.offset + page.limit >= page.total} onClick={() => load(page.offset + page.limit)}>Next</button></div></div></>}
+    </section>{form && <ProductForm initial={form.id ? form : null} onCancel={() => setForm(null)} onSave={save} />}{archive && <ConfirmDialog title="Archive product?" body={`Archive ${archive.name}? It will remain in audit history and no longer appear as an active catalog record.`} confirmLabel="Archive" onCancel={() => setArchive(null)} onConfirm={confirmArchive} />}
+  </section>;
+}
+
+function ReferenceForm({ type, initial, onCancel, onSave }) {
+  const defaults = type === "ingredients"
+    ? { canonical_name: "", aliases: "", category: "", is_vegan: "", is_vegetarian: "", description: "", allergen_associations: "", evidence_references: "", verification_status: "provisional" }
+    : type === "additives"
+    ? { code: "", e_code: "", name: "", alternative_names: "", functional_class: "", purpose_explanation: "", dietary_considerations: "", regulatory_notes: "", evidence_references: "", verification_status: "provisional" }
+    : { code: "", name: "", synonyms: "", category: "", associated_ingredients: "", explicit_declarations: "", precautionary_declarations: "", severity_notes: "", evidence_references: "", verification_status: "provisional" };
+  const [form, setForm] = useState(initial ? { ...initial,
+    aliases: (initial.aliases || []).join(", "),
+    allergen_associations: (initial.allergen_associations || []).join(", "),
+    evidence_references: (initial.evidence_references || []).join(", "),
+    alternative_names: (initial.alternative_names || []).join(", "),
+    dietary_considerations: (initial.dietary_considerations || []).join(", "),
+    synonyms: (initial.synonyms || []).join(", "),
+    associated_ingredients: (initial.associated_ingredients || []).join(", "),
+    explicit_declarations: (initial.explicit_declarations || []).join(", "),
+    precautionary_declarations: (initial.precautionary_declarations || []).join(", "),
+  } : defaults);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  function set(key, value) { setForm((old) => ({ ...old, [key]: value })); }
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setError("");
+    const listFields = ["aliases", "allergen_associations", "evidence_references", "alternative_names", "dietary_considerations", "synonyms", "associated_ingredients", "explicit_declarations", "precautionary_declarations"];
+    const body = { ...form };
+    listFields.forEach((field) => { if (field in body) body[field] = typeof body[field] === "string" ? body[field].split(",").map((value) => value.trim()).filter(Boolean) : body[field]; });
+    if (type === "ingredients") {
+      body.is_vegan = form.is_vegan === "" ? null : form.is_vegan === "true";
+      body.is_vegetarian = form.is_vegetarian === "" ? null : form.is_vegetarian === "true";
+    }
+    try { await onSave(body); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  const title = type === "ingredients" ? "ingredient" : type === "additives" ? "additive" : "allergen";
+  return <div className="dialog-backdrop"><section className="management-dialog" role="dialog" aria-modal="true"><div className="panel-heading"><div><p className="eyebrow">KNOWLEDGE BASE</p><h2>{initial ? `Edit ${title}` : `Create ${title}`}</h2></div></div>
+    <form className="management-form" onSubmit={save}>
+      {type === "ingredients" && <>
+        <label>Canonical name *<input value={form.canonical_name} onChange={(event) => set("canonical_name", event.target.value)} required maxLength={180} /></label>
+        <label>Category<input value={form.category || ""} onChange={(event) => set("category", event.target.value)} /></label>
+        <label>Aliases (comma separated)<input value={form.aliases || ""} onChange={(event) => set("aliases", event.target.value)} /></label>
+        <label>Allergen associations<input value={form.allergen_associations || ""} onChange={(event) => set("allergen_associations", event.target.value)} /></label>
+        <label>Vegan<select value={form.is_vegan ?? ""} onChange={(event) => set("is_vegan", event.target.value)}><option value="">Unknown</option><option value="true">Yes</option><option value="false">No</option></select></label>
+        <label>Vegetarian<select value={form.is_vegetarian ?? ""} onChange={(event) => set("is_vegetarian", event.target.value)}><option value="">Unknown</option><option value="true">Yes</option><option value="false">No</option></select></label>
+        <label className="form-span">Plain-language explanation<textarea value={form.description || ""} onChange={(event) => set("description", event.target.value)} /></label>
+        <label className="form-span">Evidence references (comma separated)<input value={form.evidence_references || ""} onChange={(event) => set("evidence_references", event.target.value)} /></label>
+      </>}
+      {type === "additives" && <>
+        <label>INS/E code *<input value={form.code || ""} onChange={(event) => set("code", event.target.value)} required maxLength={32} /></label>
+        <label>E number<input value={form.e_code || ""} onChange={(event) => set("e_code", event.target.value)} maxLength={32} /></label>
+        <label>Name *<input value={form.name || ""} onChange={(event) => set("name", event.target.value)} required maxLength={180} /></label>
+        <label>Alternative names<input value={form.alternative_names || ""} onChange={(event) => set("alternative_names", event.target.value)} /></label>
+        <label>Functional class *<input value={form.functional_class || ""} onChange={(event) => set("functional_class", event.target.value)} required /></label>
+        <label>Dietary considerations<input value={form.dietary_considerations || ""} onChange={(event) => set("dietary_considerations", event.target.value)} /></label>
+        <label className="form-span">Processing purpose *<textarea value={form.purpose_explanation || ""} onChange={(event) => set("purpose_explanation", event.target.value)} required /></label>
+        <label className="form-span">Evidence references (comma separated)<input value={form.evidence_references || ""} onChange={(event) => set("evidence_references", event.target.value)} /></label>
+      </>}
+      {type === "allergens" && <>
+        <label>Code *<input value={form.code || ""} onChange={(event) => set("code", event.target.value)} required maxLength={64} /></label>
+        <label>Name *<input value={form.name || ""} onChange={(event) => set("name", event.target.value)} required maxLength={120} /></label>
+        <label>Category<input value={form.category || ""} onChange={(event) => set("category", event.target.value)} /></label>
+        <label>Aliases<input value={form.synonyms || ""} onChange={(event) => set("synonyms", event.target.value)} /></label>
+        <label>Associated ingredients<input value={form.associated_ingredients || ""} onChange={(event) => set("associated_ingredients", event.target.value)} /></label>
+        <label>Explicit declarations<input value={form.explicit_declarations || ""} onChange={(event) => set("explicit_declarations", event.target.value)} /></label>
+        <label className="form-span">Precautionary declarations<input value={form.precautionary_declarations || ""} onChange={(event) => set("precautionary_declarations", event.target.value)} /></label>
+        <label className="form-span">Evidence references (comma separated)<input value={form.evidence_references || ""} onChange={(event) => set("evidence_references", event.target.value)} /></label>
+      </>}
+      <label>Verification status<select value={form.verification_status || "provisional"} onChange={(event) => set("verification_status", event.target.value)}><option value="provisional">Provisional</option><option value="verified">Verified</option><option value="unverified">Unverified</option></select></label>
+      {error && <div className="form-error form-span" role="alert"><span>!</span>{error}</div>}
+      <div className="dialog-actions form-span"><button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>Cancel</button><button className="button button-primary" type="submit" disabled={busy}>Save {title}</button></div>
+    </form>
+  </section></div>;
+}
+
+function KnowledgePage({ type }) {
+  const { request, permissions } = useAuth();
+  const [page, setPage] = useState({ items: [], total: 0, offset: 0, limit: 25 });
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [form, setForm] = useState(null);
+  const [archive, setArchive] = useState(null);
+  const writePermission = type === "ingredients" ? "ingredients:write" : type === "additives" ? "additives:write" : "allergens:write";
+
+  const load = useCallback(async (offset = 0) => {
+    setLoading(true); setError("");
+    const params = new URLSearchParams({ offset: String(offset), limit: "25" });
+    if (q.trim()) params.set("q", q.trim());
+    try { setPage(await request(`/admin/${type}?${params}`)); } catch (err) { setError(err.message); } finally { setLoading(false); }
+  }, [q, request, type]);
+  useEffect(() => { load(0); }, [load]);
+
+  async function save(body) {
+    if (form?.id) await request(`/admin/${type}/${form.id}`, { method: "PUT", body });
+    else await request(`/admin/${type}`, { method: "POST", body });
+    setToast(`${type.slice(0, -1)} saved and synchronized.`); setForm(null); await load(page.offset);
+  }
+  async function confirmArchive() {
+    try { await request(`/admin/${type}/${archive.id}/archive`, { method: "POST" }); setToast(`${type.slice(0, -1)} archived safely.`); await load(page.offset); }
+    catch (err) { setToast(err.message); } setArchive(null);
+  }
+  const title = type === "ingredients" ? "Ingredients" : type === "additives" ? "Food additives" : "Allergens";
+  return <section className="content-page"><div className="page-intro page-intro-row"><div><p className="eyebrow">KNOWLEDGE BASE</p><h1>{title}</h1><p>Approved administrator entries are synchronized into active food analysis screening.</p></div>{permissions.includes(writePermission) && <button className="button button-primary" onClick={() => setForm({})}>Create {type === "ingredients" ? "ingredient" : type === "additives" ? "additive" : "allergen"}</button>}</div>
+    {toast && <Toast message={toast} onClose={() => setToast("")} />}
+    <section className="panel"><div className="audit-filters"><label>Search<input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Name or code" /></label><button className="button button-primary" onClick={() => load(0)}><Icon name="search" size={15} />Search</button></div>
+      {loading ? <div className="inline-loading"><span className="spinner" />Loading {title.toLowerCase()}…</div> : error ? <div className="inline-error">{error}</div> : <><div className="table-scroll"><table className="data-table"><thead><tr><th>{type === "additives" ? "Code" : "Name"}</th><th>Details</th><th>Verification</th><th>Updated</th><th>Actions</th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id}><td><strong>{type === "ingredients" ? row.canonical_name : type === "additives" ? row.code : row.code}</strong><small>{type === "ingredients" ? row.category : type === "additives" ? row.name : row.name}</small></td><td>{type === "ingredients" ? row.description || "No description" : type === "additives" ? row.functional_class : row.category || "No category"}</td><td><StatusPill status={row.verification_status} /></td><td>{new Date(row.updated_at).toLocaleDateString()}</td><td><div className="row-actions">{permissions.includes(writePermission) && <><button className="text-button" onClick={() => setForm(row)}>Edit</button><button className="text-button text-danger" disabled={row.is_archived} onClick={() => setArchive(row)}>{row.is_archived ? "Archived" : "Archive"}</button></>}</div></td></tr>)}</tbody></table></div>{!page.items.length && <EmptyInline>No records match this view.</EmptyInline>}<div className="pagination"><span>{page.total ? `${page.offset + 1}–${Math.min(page.offset + page.limit, page.total)} of ${page.total}` : "No records"}</span><div><button className="button button-secondary" disabled={page.offset === 0} onClick={() => load(page.offset - page.limit)}>Previous</button><button className="button button-secondary" disabled={page.offset + page.limit >= page.total} onClick={() => load(page.offset + page.limit)}>Next</button></div></div></>}
+    </section>{form && <ReferenceForm type={type} initial={form.id ? form : null} onCancel={() => setForm(null)} onSave={save} />}{archive && <ConfirmDialog title={`Archive ${archive.canonical_name || archive.code}?`} body="Archived knowledge entries are excluded from active analysis matching while retaining database history." confirmLabel="Archive" onCancel={() => setArchive(null)} onConfirm={confirmArchive} />}
+  </section>;
+}
+
+function NutritionCorrectionsPage() {
+  const { request, permissions } = useAuth();
+  const [page, setPage] = useState({ items: [], total: 0, offset: 0, limit: 25 });
+  const [statusFilter, setStatusFilter] = useState("pending");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [pending, setPending] = useState(null);
+  const [reason, setReason] = useState("");
+
+  const load = useCallback(async (offset = 0) => {
+    setLoading(true); setError("");
+    const params = new URLSearchParams({ offset: String(offset), limit: "25", status: statusFilter });
+    try { setPage(await request(`/admin/nutrition-corrections?${params}`)); } catch (err) { setError(err.message); } finally { setLoading(false); }
+  }, [statusFilter, request]);
+  useEffect(() => { load(0); }, [load]);
+  async function review(decision) {
+    if (!pending) return;
+    try {
+      await request(`/admin/nutrition-corrections/${pending.id}/${decision}`, { method: "POST", body: { review_reason: reason } });
+      setToast(`Nutrition correction ${decision === "approve" ? "approved" : "rejected"}.`);
+      await load(page.offset);
+    } catch (err) { setToast(err.message); }
+    setPending(null); setReason("");
+  }
+
+  return <section className="content-page"><div className="page-intro"><p className="eyebrow">DATA QUALITY REVIEW</p><h1>Nutrition corrections</h1><p>Review original and proposed values, evidence, units and bases before changing product records.</p></div>{toast && <Toast message={toast} onClose={() => setToast("")} />}
+    <section className="panel"><div className="audit-filters"><label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select></label></div>
+      {loading ? <div className="inline-loading"><span className="spinner" />Loading corrections…</div> : error ? <div className="inline-error">{error}</div> : <><div className="table-scroll"><table className="data-table"><thead><tr><th>Field</th><th>Original</th><th>Proposed</th><th>Unit / basis</th><th>Evidence</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id}><td><strong>{row.field_name}</strong><small>Product {String(row.product_id).slice(0, 8)}</small></td><td>{row.old_value ?? "Unavailable"}</td><td>{row.new_value}</td><td>{row.unit || "—"} / {row.basis || "—"}</td><td>{row.evidence_paths?.length ? row.evidence_paths.join(", ") : "No evidence attached"}</td><td><StatusPill status={row.status} /></td><td>{new Date(row.created_at).toLocaleDateString()}</td><td>{row.status === "pending" && permissions.includes("products:write") ? <div className="row-actions"><button className="text-button" onClick={() => { setPending(row); setReason(""); }}>Approve</button><button className="text-button text-danger" onClick={() => { setPending({ ...row, decision: "reject" }); setReason(""); }}>Reject</button></div> : <small>{row.review_reason || "Reviewed"}</small>}</td></tr>)}</tbody></table></div>{!page.items.length && <EmptyInline>No nutrition corrections match this view.</EmptyInline>}<div className="pagination"><span>{page.total ? `${page.offset + 1}–${Math.min(page.offset + page.limit, page.total)} of ${page.total}` : "No corrections"}</span><div><button className="button button-secondary" disabled={page.offset === 0} onClick={() => load(page.offset - page.limit)}>Previous</button><button className="button button-secondary" disabled={page.offset + page.limit >= page.total} onClick={() => load(page.offset + page.limit)}>Next</button></div></div></>}
+    </section>
+    {pending && <div className="dialog-backdrop"><section className="confirm-dialog" role="alertdialog"><h2>{pending.decision === "reject" ? "Reject correction?" : "Approve correction?"}</h2><p>{pending.decision === "reject" ? "The proposed value will remain unapplied." : "The approved value will update the product record and preserve source provenance."}</p><label className="management-label">Review reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={3} maxLength={2000} required /></label><div className="dialog-actions"><button className="button button-secondary" onClick={() => setPending(null)}>Cancel</button><button className={`button ${pending.decision === "reject" ? "button-danger" : "button-primary"}`} disabled={reason.trim().length < 3} onClick={() => review(pending.decision === "reject" ? "reject" : "approve")}>{pending.decision === "reject" ? "Reject" : "Approve"}</button></div></section></div>}
+  </section>;
+}
+
 export default function AppRoutes() {
   const { status, permissions } = useAuth();
   return <Routes>
@@ -513,6 +796,12 @@ export default function AppRoutes() {
         <Route path="sessions" element={<SessionsPage />} />
         <Route path="audit-logs" element={permissions.includes("audit:read") ? <AuditLogsPage /> : <AccessDeniedPage />} />
         <Route path="administrators" element={permissions.includes("administrators:read") ? <AdministratorsPage /> : <AccessDeniedPage />} />
+        <Route path="customers" element={permissions.includes("administrators:read") ? <CustomersPage /> : <AccessDeniedPage />} />
+        <Route path="products" element={permissions.includes("products:read") ? <ProductsPage /> : <AccessDeniedPage />} />
+        <Route path="ingredients" element={permissions.includes("ingredients:read") ? <KnowledgePage type="ingredients" /> : <AccessDeniedPage />} />
+        <Route path="additives" element={permissions.includes("additives:read") ? <KnowledgePage type="additives" /> : <AccessDeniedPage />} />
+        <Route path="allergens" element={permissions.includes("allergens:read") ? <KnowledgePage type="allergens" /> : <AccessDeniedPage />} />
+        <Route path="nutrition-corrections" element={permissions.includes("products:read") ? <NutritionCorrectionsPage /> : <AccessDeniedPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Route>

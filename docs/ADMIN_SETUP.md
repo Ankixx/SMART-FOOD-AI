@@ -1,6 +1,6 @@
 # SmartFood AI Administrator Panel Setup
 
-This guide covers the Phase 6A administrator foundation. It does not enable future product catalog, complaint review, CMS, or release workflows.
+This guide covers the Phase 6A administrator foundation and Phase 6B catalog, knowledge-base, customer, and nutrition-correction workflows. Complaint review, CMS, release, and later governance workflows remain separate phases.
 
 ## 1. Configure PostgreSQL and run migrations
 
@@ -68,8 +68,8 @@ For deployment, use HTTPS, set `APP_ENV=production` so refresh cookies receive t
 |---|---|
 | `super_admin` | Aggregate dashboard and audit activity, operational health, audit log, own session controls, administrator role and active-state management |
 | `product_manager` | Aggregate dashboard, operational health, existing recommendation rules read access; no audit or administrator management |
-| `complaint_reviewer` | Aggregate dashboard and own session controls; complaint review UI and endpoints are not included in Phase 6A |
-| `analyst` | Aggregate dashboard, operational health and model status, own session controls; export endpoints are not included in Phase 6A |
+| `complaint_reviewer` | Aggregate dashboard and own session controls; catalog modification is denied |
+| `analyst` | Aggregate dashboard, operational health and model status, own session controls; write operations are denied |
 
 Existing legacy admin accounts without an `admin_role` continue to be checked by the existing admin dependency for compatibility. The new panel’s protected administrator operations are role-scoped. Provisioned admin tokens are rejected by customer-only profile APIs.
 
@@ -92,7 +92,17 @@ Refresh tokens are kept in an HttpOnly cookie, access tokens stay in frontend me
 - Model versions and evaluation values are read from `backend/ml_artifacts/registry.json`; model status also checks whether required artifacts are available. The scores describe stored model evaluations, not current certification.
 - Missing dependencies are reported unavailable/degraded rather than represented as successful checks. Dashboard responses do not include customer health profile data or audit metadata.
 
-## 7. Verification commands
+## 7. Phase 6B API and UI surface
+
+- `GET/PATCH /api/v1/admin/customers` and customer status/session endpoints; masked phone values and no health/family profile fields are returned.
+- `GET/POST/PUT /api/v1/admin/products`, plus safe product archival.
+- `GET/POST/PUT /api/v1/admin/ingredients`, `/additives`, `/allergens`, plus safe archival.
+- `GET /api/v1/admin/nutrition-corrections` and approve/reject review endpoints.
+- The React panel includes Customers, Products, Ingredients, Additives, Allergens and Nutrition corrections routes. Navigation alone is never authorization: every endpoint separately enforces the server-side role permission.
+- Approved ingredient, additive and allergen changes synchronize the active analysis engine's JSON override file. The validated repository baseline remains the fallback.
+- Live migration: `f3b7c2a91d40`. The migration is additive and must not replace existing PostgreSQL catalog records.
+
+## 8. Verification commands
 
 ```powershell
 cd backend

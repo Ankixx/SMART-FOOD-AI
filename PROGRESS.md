@@ -8,6 +8,15 @@
 - Added real database-backed dashboard metrics, model registry status, operational health checks, recent activity, and audit review. The UI labels recorded API telemetry as recorded data and does not expose customer health profiles.
 - Built a responsive React administrator UI with sign-in, dashboard, sessions, audit log, administrator management, and pending navigation entries for later Phase 6 milestones.
 - Added migration `d49fb90d80e1` for dedicated `admin_role` and database-enforced audit-log immutability. Updated local PostgreSQL setup helper to avoid password interpolation and encode database credentials.
+
+## Phase 6B — Catalog, Knowledge Base and Nutrition Review
+- Added the additive migration `f3b7c2a91d40` for product archive/image/catalog metadata, ingredient/additive/allergen verification and archival fields, and nutrition-correction review evidence.
+- Added protected `/api/v1/admin/customers`, `/products`, `/ingredients`, `/additives`, `/allergens`, and `/nutrition-corrections` APIs with RBAC, pagination, search, validation, duplicate prevention, archive behavior and immutable audit events.
+- Added masked customer listing/detail, activation/deactivation and authorized session revocation.
+- Added product create/edit/archive and missing-value-preserving nutrition fact management with barcode format/checksum validation.
+- Added ingredient, additive and allergen CRUD/archive views and synchronized approved database entries to `admin_kb_overrides.json`, while retaining the validated baseline JSON and cache fallback.
+- Added nutrition correction approval/rejection with a review reason, reviewer identity, timestamps and safe verified-product fact updates.
+- Replaced Phase 6B pending navigation entries with real React management routes and responsive forms/tables/loading/error/confirmation states.
 - Confirmed the live PostgreSQL database is at revision `d49fb90d80e1`. Removed a stale local Uvicorn instance that was serving port 8000 with database settings loaded before setup. The API now resolves `backend/.env` independently of the launch directory. Fixed the CSRF cookie path so the admin panel can renew and end sessions from the dashboard.
 
 ## Implemented
@@ -22,6 +31,7 @@
   - Updated `AppL10n` (`en`, `kn`, `hi`) and `HomeDashboardScreen` shortcuts.
 
 ## Tested
+- **Phase 6B (2026-12-09)** — Backend compilation passed; Alembic SQL generation passed through `f3b7c2a91d40`; live PostgreSQL upgraded to `f3b7c2a91d40`; live readiness reported `ready` / `connected`; OpenAPI registered all Phase 6B customer, product, KB and correction routes; frontend lint passed; Vitest `7/7`; Vite production build passed.
 - **Phase 6A login repair (2026-12-09)** — On the running API at port 8000, analyst login, session listing, dashboard metrics and health, renewal, and logout returned HTTP 200. PostgreSQL confirmed the stored refresh digest, audit events, and session revocation. The signed-out token returned 401. The verification account is disabled with no active sessions. A separate Super Admin integration check used the live PostgreSQL database inside a rolled-back transaction.
 - **Regressions after repair** — Backend `pytest -q --tb=line`: 50 passed, including live Open Food Facts, with one Starlette deprecation warning. Admin web `npm.cmd run test`: 6 passed.
 - **Offline Backend Suite (`pytest -m "not live_off" -q`)**: **48 passed, 1 deselected in 37.10s** (includes eight Phase 6A tests; one existing Starlette deprecation warning).

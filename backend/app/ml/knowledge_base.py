@@ -35,7 +35,23 @@ class KBAnalysisResult:
 @lru_cache
 def load_knowledge_base() -> dict[str, Any]:
     with KB_PATH.open("r", encoding="utf-8") as fh:
-        return json.load(fh)
+        kb = json.load(fh)
+    override_path = KB_PATH.parent / "admin_kb_overrides.json"
+    if override_path.exists():
+        try:
+            with override_path.open("r", encoding="utf-8") as fh:
+                overrides = json.load(fh)
+            for section in ("ingredients", "additives", "allergens"):
+                baseline = {item.get("canonical_name") or item.get("code"): item for item in kb.get(section, [])}
+                for item in overrides.get(section, []):
+                    key = item.get("canonical_name") or item.get("code")
+                    if key:
+                        baseline[key] = item
+                kb[section] = list(baseline.values())
+        except (json.JSONDecodeError, OSError):
+            # Corrupt or temporarily unreadable administrator data must not disable the validated baseline.
+            return kb
+    return kb
 
 
 def extract_ingredient_list(raw_text: str) -> list[str]:
