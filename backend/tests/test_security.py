@@ -1,5 +1,7 @@
 """Tests for Argon2 password hashing and JWT access/refresh token helpers."""
 
+from pathlib import Path
+
 import jwt
 import pytest
 
@@ -12,6 +14,15 @@ from app.core.security import (
     hash_token,
     verify_password,
 )
+from app.core.config import Settings
+
+
+def test_settings_use_backend_env_from_other_working_directories(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("APP_NAME", raising=False)
+    (tmp_path / ".env").write_text("APP_NAME=unrelated-project", encoding="utf-8")
+    assert Settings.model_config["env_file"] == Path(__file__).resolve().parents[1] / ".env"
+    assert Settings().app_name != "unrelated-project"
 
 
 def test_password_hash_and_verify():

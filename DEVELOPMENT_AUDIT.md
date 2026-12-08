@@ -10,7 +10,7 @@
 | Python | Installed | `3.12.10` (`pip 25.0.1`) | Backend `.venv` created at `backend/.venv` |
 | Node.js & npm | Installed | Node `v26.13.1`, npm `11.20.0` | React + Vite + Tailwind builds verified |
 | Git | Installed | `C:\Program Files\Git\cmd\git.exe` | Repository initialized on branch `main` |
-| **PostgreSQL 19** | **Installed & Running** | `psql (PostgreSQL) 19.0`, TCP `127.0.0.1:5432` open | Awaiting user-configured `.env` `DATABASE_URL` credentials for live DB migration |
+| **PostgreSQL 19** | **Installed & Running** | PostgreSQL 19.0, live revision `d49fb90d80e1` | Authenticated queries, committed admin session creation, audit events and revocation verified |
 | **Tesseract OCR** | **Installed & Verified** | `tesseract v5.5.3.20260724` at `C:\Program Files\Tesseract-OCR\tesseract.exe` | Configured via `TESSERACT_CMD` env setting; active in hybrid OCR alongside RapidOCR |
 | **Flutter & Dart SDK** | **Installed & Verified** | Flutter `3.50.2` (stable), Dart `3.14.2` at `C:\src\flutter` | Invoked via `C:\src\flutter\bin\flutter.bat` (add to PATH or restart terminal for bare `flutter`) |
 | **Android Studio & SDK** | **Installed & Verified** | Android SDK `36.0.0` / `37.0`, ADB `37.0.3`, Emulator `37.3.10.0` | All Android licenses accepted; Visual Studio C++ not needed for Android APK |
@@ -43,12 +43,25 @@
 
 ## 4. Executed Test & Verification Results
 
+### Phase 6A administrator login repair, 2026-12-09
+
+Two SmartFood Uvicorn reloaders listened on port 8000. The older worker started before `backend/.env` existed. Its terminal traceback ended in psycopg's connection routine with `OperationalError: password authentication failed`. PostgreSQL logged matching authentication failures. Reproducing the error with settings loaded from the project root located it at the first user lookup inside `admin_login`. The failing HTTP response lacked the CORS header, explaining the browser's “Failed to fetch.” After stopping only the old process tree, the same readiness endpoint changed from HTTP 503 to 200 with a connected database.
+
+Settings now resolve the backend environment file from the module location. The admin CSRF cookie is readable at the panel's dashboard path, while the HttpOnly refresh cookie stays scoped to the auth API. The setup guide includes the development reload flag for changes to `.env`.
+
+- On `localhost:8000` with Origin `http://localhost:5174`, a generated analyst account received 200 for login, session listing, dashboard metrics and health, renewal, and logout. A separate database connection confirmed the committed refresh digest, audit events and revocation. Logout cleared the cookies and the previous bearer returned 401. The verification account was disabled and checked for remaining active sessions.
+- A separate FastAPI integration run with PostgreSQL savepoints verified Super Admin login, protected dashboard access, refresh rotation, logout and revocation. The outer transaction rolled back all fixtures. The existing Super Admin account was preserved.
+- The admin web login page on port 5174 returned 200. Live HTTP and cookie checks exercised the API. The frontend regression suite exercised React.
+- Backend `pytest -q --tb=line`: 50 passed in 32.00s, including live Open Food Facts, with one Starlette deprecation warning. Admin frontend `npm.cmd run test`: 6 passed.
+
+### Earlier milestone checks
+
 - **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 27.38s** (isolated SQLite test DB).
 - **Offline Backend Suite (`pytest -m "not live_off" -q`) after Phase 6A**: **48 passed, 1 deselected in 37.10s**, with one existing Starlette deprecation warning.
-- **Alembic Offline SQL Generation (`alembic upgrade head --sql`)**: Exited `0` through Phase 6A migration `d49fb90d80e1`; live database upgrade remains unverified because credentials are not configured.
+- **Alembic Offline SQL Generation (`alembic upgrade head --sql`)**: Exited `0` through Phase 6A migration `d49fb90d80e1`.
 - **Alembic SQLite Scratch Upgrade/Downgrade**: Upgraded to head and downgraded to base successfully using a disposable SQLite file, then removed that file.
 - **Admin Web**: `npm.cmd run lint` passed; `npm.cmd run test` passed **6/6**; `npm.cmd run build` succeeded. Vitest was upgraded to 5.1.2 for compatibility with the installed Vite/Node versions; `npm install` reported **0 vulnerabilities**.
-- **Browser Preview**: Chrome rendered `http://127.0.0.1:5174/login`; the responsive sign-in screen was visually reviewed. No browser login was attempted because the backend needs the unconfigured PostgreSQL environment.
+- **Initial browser preview**: Chrome rendered `http://127.0.0.1:5174/login` during the original sign-in screen review, before PostgreSQL setup.
 - **PostgreSQL Setup Helper**: PowerShell parser reported no syntax errors. The helper was not executed; live database state was not modified.
 - **Live Open Food Facts Integration (`pytest -m "live_off" -v`)**: **1 passed in 4.22s** (Phase 4 baseline).
 - **Alembic PostgreSQL DDL & SQLite Upgrades (`7b6d39f780b9` → `c49493d2668a`)**: Exited `0`.

@@ -8,7 +8,7 @@
 - Added real database-backed dashboard metrics, model registry status, operational health checks, recent activity, and audit review. The UI labels recorded API telemetry as recorded data and does not expose customer health profiles.
 - Built a responsive React administrator UI with sign-in, dashboard, sessions, audit log, administrator management, and pending navigation entries for later Phase 6 milestones.
 - Added migration `d49fb90d80e1` for dedicated `admin_role` and database-enforced audit-log immutability. Updated local PostgreSQL setup helper to avoid password interpolation and encode database credentials.
-- PostgreSQL service is reachable, but live migration remains pending because `backend/.env` credentials are not configured.
+- Confirmed the live PostgreSQL database is at revision `d49fb90d80e1`. Removed a stale local Uvicorn instance that was serving port 8000 with database settings loaded before setup. The API now resolves `backend/.env` independently of the launch directory. Fixed the CSRF cookie path so the admin panel can renew and end sessions from the dashboard.
 
 ## Implemented
 - **Phase 1–4**: Greenfield architecture, SQLAlchemy 2.0 ORM + Alembic migrations (`7b6d39f780b9`, `c49493d2668a`), OpenCV + Dual Hybrid OCR (`RapidOCR PP-OCRv4` + `Tesseract 5.5.3`), Knowledge Base (`knowledge_base.json`), trained ML models (`nova_tfidf_logreg` `v1.0.0`, `nutrition_rf` `v1.0.0`), Open Food Facts client & data fusion, optional consented Gemini Vision, 4-verdict recommendation engine, personalized comparison/alternatives, and grounded AI food assistant.
@@ -22,11 +22,13 @@
   - Updated `AppL10n` (`en`, `kn`, `hi`) and `HomeDashboardScreen` shortcuts.
 
 ## Tested
+- **Phase 6A login repair (2026-12-09)** — On the running API at port 8000, analyst login, session listing, dashboard metrics and health, renewal, and logout returned HTTP 200. PostgreSQL confirmed the stored refresh digest, audit events, and session revocation. The signed-out token returned 401. The verification account is disabled with no active sessions. A separate Super Admin integration check used the live PostgreSQL database inside a rolled-back transaction.
+- **Regressions after repair** — Backend `pytest -q --tb=line`: 50 passed, including live Open Food Facts, with one Starlette deprecation warning. Admin web `npm.cmd run test`: 6 passed.
 - **Offline Backend Suite (`pytest -m "not live_off" -q`)**: **48 passed, 1 deselected in 37.10s** (includes eight Phase 6A tests; one existing Starlette deprecation warning).
 - **Alembic Offline SQL Generation (`alembic upgrade head --sql`)**: succeeded through migration `d49fb90d80e1`; no live PostgreSQL migration was applied.
 - **Alembic SQLite Scratch Upgrade/Downgrade**: upgraded all migrations through Phase 6A and downgraded to base successfully; the temporary database file was removed.
 - **Admin Web (`apps/admin-web`)**: lint passed; Vitest passed **6/6 tests**; production Vite build succeeded. `npm install` reported zero vulnerabilities after upgrading to Vitest 5.1.2.
-- **Browser Preview**: Opened `http://127.0.0.1:5174/login` in Chrome and visually verified the administrator sign-in view. The backend was not started in the browser because live PostgreSQL credentials are not configured.
+- **Initial browser preview**: Opened `http://127.0.0.1:5174/login` in Chrome and visually verified the administrator sign-in view before PostgreSQL was configured.
 - **Setup Helper Syntax**: `scripts/setup_postgres_local.ps1` parsed successfully; the helper itself was not run because it changes local PostgreSQL roles/database configuration.
 - **Live Open Food Facts Integration (Phase 4 baseline)**: **1 passed in 4.22s**.
 - **Flutter Analyze (`flutter analyze --no-fatal-infos`)**: `0 errors`, `0 warnings`, `19 info` (`flutter/material.dart` deprecation info in Flutter 3.50.2).
@@ -35,7 +37,6 @@
 - **ADB Device Check (`adb devices`)**: No physical device or running emulator attached (real-device smoke test pending).
 
 ## Partially working
-- **PostgreSQL 19 live DB migration**: PostgreSQL 19.0 is running on port `5432`; Alembic offline SQL generation passes through `d49fb90d80e1`. Live authentication and migration await configured `backend/.env` credentials.
 - **Flutter Customer Mobile App (`mobile/`)**: Milestones 5A–5C complete; Milestones 5D–5E (Grocery/Bill Estimate PDF, Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites, Notifications & Account Deletion UI) are next.
 
 ## Pending
@@ -46,7 +47,6 @@
 - **Phases 7–10**: Public Website, verified APK release, security/integration suite, and final delivery.
 
 ## Blockers
-1. **Local `backend/.env` PostgreSQL credentials not yet configured** (run `scripts/setup_postgres_local.ps1` locally).
-2. **No Android device or emulator currently connected** (`adb devices` empty).
-3. **SMTP Email Provider not configured** (`smtp_not_configured` reported honestly).
-4. **Optional `GEMINI_API_KEY`**: Gemini Vision falls back cleanly to local Hybrid OCR.
+1. **No Android device or emulator connected during the last device check** (`adb devices` empty).
+2. **SMTP Email Provider not configured** (`smtp_not_configured` reported honestly).
+3. **Optional `GEMINI_API_KEY`**: Gemini Vision falls back cleanly to local Hybrid OCR.

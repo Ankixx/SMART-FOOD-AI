@@ -45,7 +45,7 @@ Start the API in one terminal:
 
 ```powershell
 cd backend
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --reload-include ".env" --port 8000
 ```
 
 Start the administrator panel in another terminal:
@@ -57,6 +57,8 @@ npm.cmd run dev
 ```
 
 Open `http://localhost:5174`. The API documentation is at `http://127.0.0.1:8000/api/v1/docs`. The panel reads `VITE_API_BASE_URL` if set; otherwise it uses `http://localhost:8000/api/v1`.
+
+Configuration comes from `backend/.env` and process environment variables. If database setup succeeds but login returns HTTP 500, run `Invoke-RestMethod http://localhost:8000/api/v1/health/ready` in PowerShell. Expect `ready` and `connected`. On Windows, an older Uvicorn reloader can share the port. Stop the stale project server in its terminal before starting a replacement. Use the same hostname for the panel and API so the panel can read the CSRF cookie.
 
 For deployment, use HTTPS, set `APP_ENV=production` so refresh cookies receive the Secure attribute, set explicit trusted `CORS_ORIGINS`, and keep secrets only in the backend environment. The local in-memory login rate limiter is per process; the persisted account lockout is shared through user records.
 

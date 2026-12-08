@@ -245,14 +245,17 @@ def _secure_cookie() -> bool:
 
 def _set_session_cookies(response: Response, refresh_token: str, csrf_token: str) -> None:
     lifetime = get_settings().refresh_token_expire_days * 24 * 60 * 60
-    common = {"max_age": lifetime, "path": _cookie_path(), "secure": _secure_cookie(), "samesite": "lax"}
-    response.set_cookie(_COOKIE_REFRESH, refresh_token, httponly=True, **common)
-    response.set_cookie(_COOKIE_CSRF, csrf_token, httponly=False, **common)
+    common = {"max_age": lifetime, "secure": _secure_cookie(), "samesite": "lax"}
+    response.set_cookie(_COOKIE_REFRESH, refresh_token, path=_cookie_path(), httponly=True, **common)
+    # Remove the previous API-scoped CSRF cookie before writing the one the SPA reads.
+    response.delete_cookie(_COOKIE_CSRF, path=_cookie_path(), secure=_secure_cookie(), samesite="lax")
+    response.set_cookie(_COOKIE_CSRF, csrf_token, path="/", httponly=False, **common)
 
 
 def _clear_session_cookies(response: Response) -> None:
     for name in (_COOKIE_REFRESH, _COOKIE_CSRF):
         response.delete_cookie(name, path=_cookie_path(), secure=_secure_cookie(), samesite="lax")
+    response.delete_cookie(_COOKIE_CSRF, path="/", secure=_secure_cookie(), samesite="lax")
 
 
 def _validate_origin(request: Request) -> None:

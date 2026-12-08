@@ -63,6 +63,12 @@ def test_admin_login_uses_argon2_cookie_rotation_logout_and_audit(client, db_ses
     assert client.cookies.get("smartfood_admin_refresh")
     csrf = client.cookies.get("smartfood_admin_csrf")
     assert csrf
+    cookies = {cookie.name: cookie for cookie in client.cookies.jar}
+    refresh_cookie = cookies["smartfood_admin_refresh"]
+    assert refresh_cookie.path == "/api/v1/admin/auth"
+    assert refresh_cookie.has_nonstandard_attr("HttpOnly")
+    assert cookies["smartfood_admin_csrf"].path == "/"
+    assert not cookies["smartfood_admin_csrf"].has_nonstandard_attr("HttpOnly")
     headers = _bearer(login)
 
     me = client.get("/api/v1/admin/auth/me", headers=headers)
@@ -82,6 +88,7 @@ def test_admin_login_uses_argon2_cookie_rotation_logout_and_audit(client, db_ses
     csrf = client.cookies.get("smartfood_admin_csrf")
     logout = client.post("/api/v1/admin/auth/logout", headers={"X-CSRF-Token": csrf})
     assert logout.status_code == 200
+    assert not client.cookies
     assert client.post("/api/v1/admin/auth/renew", headers={"X-CSRF-Token": csrf}).status_code == 401
     assert client.get("/api/v1/admin/auth/me", headers=headers).status_code == 401
 
