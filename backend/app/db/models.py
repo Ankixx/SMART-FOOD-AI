@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,6 +29,13 @@ class UserRole(str, Enum):
     ADMIN = "admin"
     SUPER_ADMIN = "super_admin"
     MODERATOR = "moderator"
+
+
+class AdminRole(str, Enum):
+    SUPER_ADMIN = "super_admin"
+    PRODUCT_MANAGER = "product_manager"
+    COMPLAINT_REVIEWER = "complaint_reviewer"
+    ANALYST = "analyst"
 
 
 class DataStatus(str, Enum):
@@ -59,6 +67,8 @@ class User(Base, TimestampMixin):
     role: Mapped[UserRole] = mapped_column(
         SqlEnum(UserRole, name="user_role"), default=UserRole.CUSTOMER, nullable=False
     )
+    # Kept separate from UserRole so customer auth and existing mobile JWT claims stay compatible.
+    admin_role: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     phone: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
@@ -508,6 +518,16 @@ class AuditLog(Base):
     metadata_json: Mapped[dict] = json_dict()
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+@event.listens_for(AuditLog, "before_update")
+def _prevent_audit_log_update(_mapper, _connection, _target) -> None:
+    raise ValueError("Audit log records are immutable.")
+
+
+@event.listens_for(AuditLog, "before_delete")
+def _prevent_audit_log_delete(_mapper, _connection, _target) -> None:
+    raise ValueError("Audit log records are immutable.")
 
 
 class ApiUsageLog(Base):

@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from sqlalchemy import select
@@ -15,11 +15,11 @@ from app.db.session import get_db
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
+def get_authenticated_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    """Authenticate an active user from a Bearer JWT access token."""
+    """Authenticate an active account from a Bearer JWT access token."""
     if credentials is None or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -47,11 +47,37 @@ def get_current_user(
     return user
 
 
-def require_admin_user(current_user: User = Depends(get_current_user)) -> User:
-    """Restrict access strictly to authorized administrator roles."""
+def get_current_user(current_user: User = Depends(get_authenticated_user)) -> User:
+    """Authenticate a customer account; administrator tokens cannot enter customer routes."""
+    if current_user.role != UserRole.CUSTOMER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Customer access is required for this endpoint.",
+        )
+    return current_user
+
+
+def require_admin_user(
+    request: Request,
+    current_user: User = Depends(get_authenticated_user),
+) -> User:
+    """Retain legacy admin support while enforcing provisioned-role least privilege."""
     if current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MODERATOR):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator privileges required.",
         )
+    # Phase 6A accounts carry an explicit role. The legacy rules endpoint is
+    # readable by product managers and fully manageable only by super admins.
+    # Unprovisioned legacy accounts remain compatible with the existing tests
+    # and are not issuable through either public authentication flow.
+    if current_user.admin_role is not None:
+        allowed = current_user.admin_role == "super_admin" or (
+            current_user.admin_role == "product_manager" and request.method == "GET"
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This administrator role is not permitted to manage recommendation rules.",
+            )
     return current_user

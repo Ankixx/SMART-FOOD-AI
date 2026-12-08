@@ -1,0 +1,105 @@
+# SmartFood AI Administrator Panel Setup
+
+This guide covers the Phase 6A administrator foundation. It does not enable future product catalog, complaint review, CMS, or release workflows.
+
+## 1. Configure PostgreSQL and run migrations
+
+From the repository root, run the interactive local helper if PostgreSQL 19 is installed:
+
+```powershell
+.\scripts\setup_postgres_local.ps1
+```
+
+The helper validates database identifiers, prompts for passwords without putting them in SQL or process arguments, URL-encodes the application password, and refuses to take over a database owned by another role. It creates or configures the local `backend/.env`; that file must remain untracked. The helper does not run migrations.
+
+Then apply migrations:
+
+```powershell
+cd backend
+.\.venv\Scripts\alembic.exe upgrade head
+```
+
+Do not use the development placeholder credentials in `.env.example`. The PostgreSQL migration must be applied before starting the panel against a live database.
+
+## 2. Create the first administrator
+
+Run the provisioning command from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli.create_admin
+```
+
+The first provisioned administrator is a `super_admin`. The command prompts for identity details and a password in the terminal; passwords must be at least 14 characters and are stored as Argon2id hashes. It refuses to overwrite an existing account or promote an existing customer. Do not pass passwords on the command line or in chat.
+
+After a super administrator exists, additional administrators can be provisioned with one of these roles:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli.create_admin --role product_manager
+.\.venv\Scripts\python.exe -m app.cli.create_admin --role complaint_reviewer
+.\.venv\Scripts\python.exe -m app.cli.create_admin --role analyst
+```
+
+## 3. Start the services
+
+Start the API in one terminal:
+
+```powershell
+cd backend
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+```
+
+Start the administrator panel in another terminal:
+
+```powershell
+cd apps/admin-web
+npm.cmd install
+npm.cmd run dev
+```
+
+Open `http://localhost:5174`. The API documentation is at `http://127.0.0.1:8000/api/v1/docs`. The panel reads `VITE_API_BASE_URL` if set; otherwise it uses `http://localhost:8000/api/v1`.
+
+For deployment, use HTTPS, set `APP_ENV=production` so refresh cookies receive the Secure attribute, set explicit trusted `CORS_ORIGINS`, and keep secrets only in the backend environment. The local in-memory login rate limiter is per process; the persisted account lockout is shared through user records.
+
+## 4. Phase 6A roles and permissions
+
+| Role | Phase 6A access |
+|---|---|
+| `super_admin` | Aggregate dashboard and audit activity, operational health, audit log, own session controls, administrator role and active-state management |
+| `product_manager` | Aggregate dashboard, operational health, existing recommendation rules read access; no audit or administrator management |
+| `complaint_reviewer` | Aggregate dashboard and own session controls; complaint review UI and endpoints are not included in Phase 6A |
+| `analyst` | Aggregate dashboard, operational health and model status, own session controls; export endpoints are not included in Phase 6A |
+
+Existing legacy admin accounts without an `admin_role` continue to be checked by the existing admin dependency for compatibility. The new panel’s protected administrator operations are role-scoped. Provisioned admin tokens are rejected by customer-only profile APIs.
+
+## 5. Phase 6A API surface
+
+- `POST /api/v1/admin/auth/login`, `/renew`, `/logout`
+- `GET /api/v1/admin/auth/me`, `/permissions`, `/sessions`
+- `DELETE /api/v1/admin/auth/sessions/{session_id}`
+- `GET /api/v1/admin/dashboard/metrics`, `/activity`, `/health`
+- `GET /api/v1/admin/audit-logs`
+- `GET /api/v1/admin/administrators`, `PATCH /api/v1/admin/administrators/{user_id}`
+
+Refresh tokens are kept in an HttpOnly cookie, access tokens stay in frontend memory, and refresh/logout use a CSRF cookie/header pair. Login, role changes, deactivation, and session events are audited. Audit rows cannot be updated or deleted through the ORM; PostgreSQL also enforces this with a trigger. Optional 2FA is not implemented in this milestone.
+
+## 6. Dashboard interpretation
+
+- User, saved report, complaint, scan, and recommendation counts are persisted database records. “Active in 30 days” means a user with a persisted scan in that interval.
+- Verdict and complaint charts summarize persisted records only. They are not substitutes for a clinical or food-safety decision.
+- “Recorded barcode lookups” counts `api_usage_logs` rows matching barcode lookup paths. Requests that were not logged are not inferred or included.
+- Model versions and evaluation values are read from `backend/ml_artifacts/registry.json`; model status also checks whether required artifacts are available. The scores describe stored model evaluations, not current certification.
+- Missing dependencies are reported unavailable/degraded rather than represented as successful checks. Dashboard responses do not include customer health profile data or audit metadata.
+
+## 7. Verification commands
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -m "not live_off" -v
+.\.venv\Scripts\alembic.exe upgrade head --sql
+cd ..\apps\admin-web
+npm.cmd run lint
+npm.cmd run test
+npm.cmd run build
+```
+
+The SQL generation command validates migration DDL without applying it to a database. Run `alembic upgrade head` only after configuring the intended local PostgreSQL database.

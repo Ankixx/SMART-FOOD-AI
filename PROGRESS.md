@@ -1,7 +1,14 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current Phase:** Phase 5 — Milestone 5C Complete → Next: Milestone 5D  
+**Current Phase:** Phase 6 — Milestone 6A Complete → Next: Milestone 6B
 **Last Updated:** 2026-12-09
+
+## Phase 6A — Administrator Panel Foundation
+- Added separate administrator authentication with rotating, revocable sessions, CSRF-protected renewal/logout, lockout handling, role permissions, local CLI provisioning, audit events, and administrator/session management.
+- Added real database-backed dashboard metrics, model registry status, operational health checks, recent activity, and audit review. The UI labels recorded API telemetry as recorded data and does not expose customer health profiles.
+- Built a responsive React administrator UI with sign-in, dashboard, sessions, audit log, administrator management, and pending navigation entries for later Phase 6 milestones.
+- Added migration `d49fb90d80e1` for dedicated `admin_role` and database-enforced audit-log immutability. Updated local PostgreSQL setup helper to avoid password interpolation and encode database credentials.
+- PostgreSQL service is reachable, but live migration remains pending because `backend/.env` credentials are not configured.
 
 ## Implemented
 - **Phase 1–4**: Greenfield architecture, SQLAlchemy 2.0 ORM + Alembic migrations (`7b6d39f780b9`, `c49493d2668a`), OpenCV + Dual Hybrid OCR (`RapidOCR PP-OCRv4` + `Tesseract 5.5.3`), Knowledge Base (`knowledge_base.json`), trained ML models (`nova_tfidf_logreg` `v1.0.0`, `nutrition_rf` `v1.0.0`), Open Food Facts client & data fusion, optional consented Gemini Vision, 4-verdict recommendation engine, personalized comparison/alternatives, and grounded AI food assistant.
@@ -15,7 +22,12 @@
   - Updated `AppL10n` (`en`, `kn`, `hi`) and `HomeDashboardScreen` shortcuts.
 
 ## Tested
-- **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 27.38s** (including `?lang=kn` localization check on `/recommendations/evaluate` and all Phases 1–4 + 5A–5B tests).
+- **Offline Backend Suite (`pytest -m "not live_off" -q`)**: **48 passed, 1 deselected in 37.10s** (includes eight Phase 6A tests; one existing Starlette deprecation warning).
+- **Alembic Offline SQL Generation (`alembic upgrade head --sql`)**: succeeded through migration `d49fb90d80e1`; no live PostgreSQL migration was applied.
+- **Alembic SQLite Scratch Upgrade/Downgrade**: upgraded all migrations through Phase 6A and downgraded to base successfully; the temporary database file was removed.
+- **Admin Web (`apps/admin-web`)**: lint passed; Vitest passed **6/6 tests**; production Vite build succeeded. `npm install` reported zero vulnerabilities after upgrading to Vitest 5.1.2.
+- **Browser Preview**: Opened `http://127.0.0.1:5174/login` in Chrome and visually verified the administrator sign-in view. The backend was not started in the browser because live PostgreSQL credentials are not configured.
+- **Setup Helper Syntax**: `scripts/setup_postgres_local.ps1` parsed successfully; the helper itself was not run because it changes local PostgreSQL roles/database configuration.
 - **Live Open Food Facts Integration (Phase 4 baseline)**: **1 passed in 4.22s**.
 - **Flutter Analyze (`flutter analyze --no-fatal-infos`)**: `0 errors`, `0 warnings`, `19 info` (`flutter/material.dart` deprecation info in Flutter 3.50.2).
 - **Flutter Widget Tests (`flutter test`)**: **6/6 passed** (onboarding/login/register, `AppL10n` `en`/`kn`/`hi`, `VerdictBadge`, Milestone 5B screens, Milestone 5C `ProductResultScreen`, `AiAssistantScreen`, `ProductComparisonScreen`, and `AlternativesScreen`).
@@ -23,14 +35,15 @@
 - **ADB Device Check (`adb devices`)**: No physical device or running emulator attached (real-device smoke test pending).
 
 ## Partially working
-- **PostgreSQL 19 live DB migration**: PostgreSQL 19.0 is running on port `5432` and Alembic DDL generation passes (`7b6d39f780b9` → `c49493d2668a`); run `scripts/setup_postgres_local.ps1` locally to configure `backend/.env`.
+- **PostgreSQL 19 live DB migration**: PostgreSQL 19.0 is running on port `5432`; Alembic offline SQL generation passes through `d49fb90d80e1`. Live authentication and migration await configured `backend/.env` credentials.
 - **Flutter Customer Mobile App (`mobile/`)**: Milestones 5A–5C complete; Milestones 5D–5E (Grocery/Bill Estimate PDF, Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites, Notifications & Account Deletion UI) are next.
 
 ## Pending
 - **Milestone 5D**: Backend & Flutter Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites.
 - **Milestone 5E**: Full Multilingual screen wiring, Notifications & Preferences, Privacy & Account Deletion UI.
 - **Milestone 5F**: End-to-end integration tests & emulator/device smoke test.
-- **Phases 6–10**: Admin Web Panel, Public Website, Release APK, Security/Integration Suite, Final Delivery.
+- **Milestone 6B onward**: Product/catalog tools, complaint review, reporting, operational controls and other planned administrator workflows.
+- **Phases 7–10**: Public Website, verified APK release, security/integration suite, and final delivery.
 
 ## Blockers
 1. **Local `backend/.env` PostgreSQL credentials not yet configured** (run `scripts/setup_postgres_local.ps1` locally).

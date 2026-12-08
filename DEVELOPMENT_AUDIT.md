@@ -1,6 +1,6 @@
 # SmartFood AI — Development & Environment Audit
 
-**Date:** 2026-12-08  
+**Date:** 2026-12-09
 **Project Mode:** Greenfield (built from scratch in `C:\Users\ASUS\OneDrive\Desktop\SMART-FOOD-AI`)
 
 ## 1. Local Environment Audit
@@ -38,11 +38,18 @@
 2. **Database Schema & Migrations**: SQLAlchemy 2.0 ORM (30 domain tables) + Alembic migrations `7b6d39f780b9_initial_schema.py` and `c49493d2668a_phase5_customer_features.py`.
 3. **AI/ML & OCR**: OpenCV preprocessing + Dual Hybrid OCR (`RapidOCR PP-OCRv4` + `Tesseract 5.5.3`) + `nova_tfidf_logreg` `v1.0.0` & `nutrition_rf` `v1.0.0` trained on 2,432 Open Food Facts (`ODbL v1.0`) products.
 4. **Customer Android App (`mobile/`, Milestones 5A–5C)**: Flutter 3.50.2 Android runner + NDK `28.2.13676358`, Material 3 light/dark theme, `en`/`kn`/`hi` l10n, `ApiClient`, `AppState`, Splash, Onboarding, Auth screens, `MainShell`, `HomeDashboardScreen`, `HealthProfileScreen`, `FamilyProfilesScreen`, `BarcodeScannerScreen`, `LabelScannerScreen`, `ProductSearchScreen`, extended `ProductResultScreen`, `AiAssistantScreen`, `ProductComparisonScreen`, `AlternativesScreen`, and verified debug APK build.
-5. **Admin Web (`apps/admin-web/`) & Public Web (`apps/public-web/`)**: Phase 1 scaffolds ready for Phases 6–7.
+5. **Admin Web (`apps/admin-web/`)**: Phase 6A login, role-scoped dashboard, session controls, audit review, administrator management, responsive navigation, and real model/health status views. Later Phase 6 modules are pending.
+6. **Public Web (`apps/public-web/`)**: Phase 1 scaffold ready for Phase 7.
 
 ## 4. Executed Test & Verification Results
 
 - **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 27.38s** (isolated SQLite test DB).
+- **Offline Backend Suite (`pytest -m "not live_off" -q`) after Phase 6A**: **48 passed, 1 deselected in 37.10s**, with one existing Starlette deprecation warning.
+- **Alembic Offline SQL Generation (`alembic upgrade head --sql`)**: Exited `0` through Phase 6A migration `d49fb90d80e1`; live database upgrade remains unverified because credentials are not configured.
+- **Alembic SQLite Scratch Upgrade/Downgrade**: Upgraded to head and downgraded to base successfully using a disposable SQLite file, then removed that file.
+- **Admin Web**: `npm.cmd run lint` passed; `npm.cmd run test` passed **6/6**; `npm.cmd run build` succeeded. Vitest was upgraded to 5.1.2 for compatibility with the installed Vite/Node versions; `npm install` reported **0 vulnerabilities**.
+- **Browser Preview**: Chrome rendered `http://127.0.0.1:5174/login`; the responsive sign-in screen was visually reviewed. No browser login was attempted because the backend needs the unconfigured PostgreSQL environment.
+- **PostgreSQL Setup Helper**: PowerShell parser reported no syntax errors. The helper was not executed; live database state was not modified.
 - **Live Open Food Facts Integration (`pytest -m "live_off" -v`)**: **1 passed in 4.22s** (Phase 4 baseline).
 - **Alembic PostgreSQL DDL & SQLite Upgrades (`7b6d39f780b9` → `c49493d2668a`)**: Exited `0`.
 - **Flutter Analyze & Widget Tests (`mobile/`)**: `flutter analyze --no-fatal-infos` reported `0 errors`, `0 warnings`, `19 info`; `flutter test` passed **6/6 tests**.
@@ -50,6 +57,7 @@
 - **Physical Device / Emulator Check (`adb devices`)**: No connected device/emulator attached.
 - **ML Evaluations (Held-Out Test Splits, 0 leakage)**: `nova_tfidf_logreg` `v1.0.0` Accuracy `0.8631` (Macro F1 `0.8410`); `nutrition_rf` `v1.0.0` Accuracy `0.8090` (Macro F1 `0.8082`).
 
-## 5. Next Priority (Milestone 5D)
+## 5. Next Priority (Administrator Milestone 6B)
 - Tracked against [REQUIREMENTS_TRACEABILITY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SMART-FOOD-AI/docs/REQUIREMENTS_TRACEABILITY.md) (REQ-01 through REQ-34).
-- Implement Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites (Milestone 5D).
+- Continue the planned administrator catalog, complaint review, reporting, and operational control workflows.
+- Milestone 5D remains pending separately: Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites.
