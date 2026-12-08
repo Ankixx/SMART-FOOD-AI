@@ -92,10 +92,13 @@ def _make_product(
 def test_all_four_verdicts_and_nutrient_thresholds(client):
     # 1. BUY — CONDITIONAL CHOICE (clean oats, general consumer)
     clean_oats = _make_product()
-    r_buy = client.post("/api/v1/recommendations/evaluate", json={"product_payload": clean_oats})
+    r_buy = client.post("/api/v1/recommendations/evaluate?lang=kn", json={"product_payload": clean_oats})
     assert r_buy.status_code == 200
     d_buy = r_buy.json()
     assert d_buy["verdict"] == "BUY — CONDITIONAL CHOICE"
+    assert d_buy["localization"]["language"] == "kn"
+    assert d_buy["localization"]["is_translated"] is True
+    assert d_buy["localization"]["original_label_text_preserved"] is True
     assert d_buy["simple_explanation"]
     assert d_buy["verification_instructions"]
     assert d_buy["limitations"]

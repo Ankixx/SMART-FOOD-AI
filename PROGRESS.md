@@ -1,35 +1,32 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current Phase:** Phase 5 — Milestone 5B Complete → Next: Milestone 5C  
+**Current Phase:** Phase 5 — Milestone 5C Complete → Next: Milestone 5D  
 **Last Updated:** 2026-12-09
 
 ## Implemented
 - **Phase 1–4**: Greenfield architecture, SQLAlchemy 2.0 ORM + Alembic migrations (`7b6d39f780b9`, `c49493d2668a`), OpenCV + Dual Hybrid OCR (`RapidOCR PP-OCRv4` + `Tesseract 5.5.3`), Knowledge Base (`knowledge_base.json`), trained ML models (`nova_tfidf_logreg` `v1.0.0`, `nutrition_rf` `v1.0.0`), Open Food Facts client & data fusion, optional consented Gemini Vision, 4-verdict recommendation engine, personalized comparison/alternatives, and grounded AI food assistant.
-- **Phase 5 — Milestone 5A**: Customer auth & session APIs (`backend/app/api/v1/auth.py`), Flutter Android runner (`mobile/android/`), Material Design 3 light/dark themes, `en`/`kn`/`hi` l10n, Splash, Onboarding, Login, Register, Forgot/Reset Password.
-- **Phase 5 — Milestone 5B**:
-  - Backend Customer Profile, Consent, Family Profile & Multilingual APIs (`backend/app/api/v1/customer.py`, `backend/app/schemas/customer.py`, `backend/app/services/i18n.py`): `GET/PUT /customer/consents`, `GET/PUT/DELETE /customer/health-profile` (consent-gated, blood group excluded from nutrition rules), `GET/POST/PATCH/DELETE /customer/family-profiles` (IDOR protected), `GET /customer/i18n/{lang}` (`en`, `kn`, `hi`).
-  - Flutter Customer App (`mobile/lib/`):
-    - Typed models (`models/customer_models.dart`), `ApiClient` (`putJson`, `postMultipart`), `AppState` (active personal/family profile switching, health/family CRUD, recent scans).
-    - `HomeDashboardScreen` (`screens/home_dashboard_screen.dart`): personalized welcome, active profile switcher, 8 working quick actions, recent scans.
-    - `HealthProfileScreen` (`screens/health_profile_screen.dart`): explicit consent checkbox, skip option, optional age/weight/height/blood group, condition/allergy/diet/goal filter chips.
-    - `FamilyProfilesScreen` (`screens/family_profiles_screen.dart`): create, edit, select active, delete family member profiles.
-    - `BarcodeScannerScreen` (`screens/barcode_scanner_screen.dart`): `mobile_scanner` camera overlay, flashlight toggle, manual entry, checksum validation, 404 label-scan & manual-entry fallbacks.
-    - `LabelScannerScreen` (`screens/label_scanner_screen.dart`): camera & gallery `image_picker`, preview, upload progress, optional consented Gemini Vision toggle, preserved raw OCR text + editable text correction, barcode+OCR fusion, manual entry.
-    - `ProductSearchScreen` (`screens/product_search_screen.dart`) & `ProductResultScreen` (`screens/product_result_screen.dart`), wired into `MainShell` (`screens/main_shell.dart`).
+- **Phase 5 — Milestones 5A & 5B**: Customer auth & session APIs, privacy consents, health & family profile CRUD, Flutter Android runner, Material 3 themes, Splash, Onboarding, Auth screens, `HomeDashboardScreen`, `HealthProfileScreen`, `FamilyProfilesScreen`, `BarcodeScannerScreen`, `LabelScannerScreen`, `ProductSearchScreen`.
+- **Phase 5 — Milestone 5C (AI Food Intelligence)**:
+  - Backend enhancements: `personalized_tools.py` now includes `image_url` & `product_id` on real category alternatives; `/api/v1/recommendations/evaluate` and `/evaluate-saved-profile` support `?lang=en|kn|hi` localization (`localize_recommendation`) while preserving original label text.
+  - Extended `ProductResultScreen` (`mobile/lib/screens/product_result_screen.dart`): product header with image/barcode/category/qty/serving, live profile switching & recalculation, 4-verdict recommendation card (allergy/diet/nutrition concerns, verification steps, limitations), data completeness bar & 12-nutrient breakdown (`Unavailable` for nulls), expandable ingredient & INS/E additive explanations, NOVA & Nutrition Grade ML estimates with disclaimers, field-level provenance & conflict warnings, and direct shortcuts to Assistant, Compare, and Alternatives.
+  - `AiAssistantScreen` (`mobile/lib/screens/ai_assistant_screen.dart`): grounded conversational chat connected to `/recommendations/assistant`, 10 suggested questions, active product & profile context chips, loading/retry/error states, clear conversation.
+  - `ProductComparisonScreen` (`mobile/lib/screens/product_comparison_screen.dart`): multi-product selection (2–4 via search/barcode/remove), side-by-side nutrients/additives/allergens/NOVA/grade/verdicts, goal-fit explanation, and refusal on incompatible bases or incomplete records.
+  - `AlternativesScreen` (`mobile/lib/screens/alternatives_screen.dart`): real category-matched alternatives with images, grades, personalized verdicts, reasons, and direct Analyze / Compare actions.
+  - Updated `AppL10n` (`en`, `kn`, `hi`) and `HomeDashboardScreen` shortcuts.
 
 ## Tested
-- **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 26.69s** (37 Phases 1–4 + 5A tests + 3 Milestone 5B tests in `tests/test_customer_profiles.py` covering consent gating, health/family profile CRUD, IDOR `403`, and `en`/`kn`/`hi` i18n bundles).
+- **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 27.38s** (including `?lang=kn` localization check on `/recommendations/evaluate` and all Phases 1–4 + 5A–5B tests).
 - **Live Open Food Facts Integration (Phase 4 baseline)**: **1 passed in 4.22s**.
-- **Flutter Analyze (`flutter analyze --no-fatal-infos`)**: `0 errors`, `0 warnings`, `16 info` (`flutter/material.dart` deprecation info in Flutter 3.50.2).
-- **Flutter Widget Tests (`flutter test`)**: **4/4 passed** (onboarding→login→register, `AppL10n` `en`/`kn`/`hi`, `VerdictBadge`, and Milestone 5B `HomeDashboardScreen`, `HealthProfileScreen`, `FamilyProfilesScreen`, `ProductSearchScreen`, `ProductResultScreen`).
-- **Android Debug APK (`flutter build apk --debug`)**: **Succeeded** (`mobile/build/app/outputs/flutter-apk/app-debug.apk`, `176,601,073` bytes, SHA-256 `E0D8E351344868D720A973E0D413FBB4CB351EB1431108337517DBC3CF750CB4`).
+- **Flutter Analyze (`flutter analyze --no-fatal-infos`)**: `0 errors`, `0 warnings`, `19 info` (`flutter/material.dart` deprecation info in Flutter 3.50.2).
+- **Flutter Widget Tests (`flutter test`)**: **6/6 passed** (onboarding/login/register, `AppL10n` `en`/`kn`/`hi`, `VerdictBadge`, Milestone 5B screens, Milestone 5C `ProductResultScreen`, `AiAssistantScreen`, `ProductComparisonScreen`, and `AlternativesScreen`).
+- **Android Debug APK (`flutter build apk --debug`)**: **Succeeded** (`mobile/build/app/outputs/flutter-apk/app-debug.apk`, `198,840,069` bytes, SHA-256 `12C3C148DC889AC95ECC4CF3D6EC80412605059A5F383B511D8FF7618C9C8424`).
+- **ADB Device Check (`adb devices`)**: No physical device or running emulator attached (real-device smoke test pending).
 
 ## Partially working
-- **PostgreSQL 19 live DB migration**: PostgreSQL 19.0 is running on port `5432` and Alembic PostgreSQL DDL generation passes (`7b6d39f780b9` → `c49493d2668a`); run `scripts/setup_postgres_local.ps1` locally to configure `backend/.env`.
-- **Flutter Customer Mobile App (`mobile/`)**: Milestones 5A–5B screens & debug APK build verified; Milestones 5C–5E (AI Assistant UI, Comparison/Alternatives UI, Grocery/Bill Estimate PDF, Food Analysis PDF Reports, Complaint Builder/PDF/Tracker, Notifications, Account Deletion UI) are next.
+- **PostgreSQL 19 live DB migration**: PostgreSQL 19.0 is running on port `5432` and Alembic DDL generation passes (`7b6d39f780b9` → `c49493d2668a`); run `scripts/setup_postgres_local.ps1` locally to configure `backend/.env`.
+- **Flutter Customer Mobile App (`mobile/`)**: Milestones 5A–5C complete; Milestones 5D–5E (Grocery/Bill Estimate PDF, Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites, Notifications & Account Deletion UI) are next.
 
 ## Pending
-- **Milestone 5C**: Flutter AI Food Assistant chat, Product Comparison, and Healthier Alternatives screens.
 - **Milestone 5D**: Backend & Flutter Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites.
 - **Milestone 5E**: Full Multilingual screen wiring, Notifications & Preferences, Privacy & Account Deletion UI.
 - **Milestone 5F**: End-to-end integration tests & emulator/device smoke test.
@@ -37,5 +34,6 @@
 
 ## Blockers
 1. **Local `backend/.env` PostgreSQL credentials not yet configured** (run `scripts/setup_postgres_local.ps1` locally).
-2. **SMTP Email Provider not configured** (`smtp_not_configured` reported honestly).
-3. **Optional `GEMINI_API_KEY`**: Gemini Vision falls back cleanly to local Hybrid OCR.
+2. **No Android device or emulator currently connected** (`adb devices` empty).
+3. **SMTP Email Provider not configured** (`smtp_not_configured` reported honestly).
+4. **Optional `GEMINI_API_KEY`**: Gemini Vision falls back cleanly to local Hybrid OCR.

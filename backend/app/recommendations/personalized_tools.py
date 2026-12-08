@@ -177,10 +177,12 @@ def find_personalized_alternatives(
         if reasons:
             suitable.append(
                 {
+                    "product_id": cand.get("product_id"),
                     "barcode": cand.get("barcode"),
                     "name": cand.get("name"),
                     "brand": cand.get("brand"),
                     "category": cand.get("category"),
+                    "image_url": (cand.get("images") or {}).get("front"),
                     "nutrition_basis": cand.get("nutrition_basis"),
                     "personalized_verdict": c_eval["verdict"],
                     "nutrition_grade": ((cand.get("ml_predictions") or {}).get("nutrition_grade") or {}).get("grade"),

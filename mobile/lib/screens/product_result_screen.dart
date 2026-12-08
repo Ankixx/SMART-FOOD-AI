@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+
+import '../core/api_client.dart';
 import '../core/app_state.dart';
 import '../widgets/common_widgets.dart';
+import 'ai_assistant_screen.dart';
+import 'alternatives_screen.dart';
+import 'product_comparison_screen.dart';
 
-class ProductResultScreen extends StatelessWidget {
+class ProductResultScreen extends StatefulWidget {
   final AppState appState;
   final Map<String, dynamic> product;
   final Map<String, dynamic> recommendation;
   final String? originalOcrText;
+  final Map<String, dynamic>? fusionMeta;
 
   const ProductResultScreen({
     super.key,
@@ -14,77 +20,265 @@ class ProductResultScreen extends StatelessWidget {
     required this.product,
     required this.recommendation,
     this.originalOcrText,
+    this.fusionMeta,
   });
 
   @override
+  State<ProductResultScreen> createState() => _ProductResultScreenState();
+}
+
+class _ProductResultScreenState extends State<ProductResultScreen> {
+  late Map<String, dynamic> _rec;
+  bool _recalculating = false;
+  String? _recalcError;
+
+  @override
+  void initState() {
+    super.initState();
+    _rec = widget.recommendation;
+  }
+
+  Future<void> _switchProfileAndRecalculate(String? familyId) async {
+    widget.appState.selectActiveFamilyProfile(familyId);
+    setState(() {
+      _recalculating = true;
+      _recalcError = null;
+    });
+    try {
+      final updated = await widget.appState.api.postJson(
+        '/recommendations/evaluate?lang=${widget.appState.languageCode}',
+        {
+          'product_payload': widget.product,
+          if (widget.appState.activeScreeningProfileMap != null)
+            'profile': widget.appState.activeScreeningProfileMap,
+          'include_alternatives': true,
+        },
+      );
+      if (mounted) setState(() => _rec = updated);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _recalcError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _recalcError = 'Failed to recalculate recommendation.');
+    } finally {
+      if (mounted) setState(() => _recalculating = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final verdict = (recommendation['verdict'] as String?) ?? 'VERIFY BEFORE BUYING';
-    final reasons = List<String>.from(recommendation['main_reasons'] ?? const []);
-    final missing = List<String>.from(recommendation['missing_information'] ?? const []);
-    final verifySteps = List<String>.from(recommendation['verification_instructions'] ?? const []);
-    final limitations = List<String>.from(recommendation['limitations'] ?? const []);
+    final l10n = widget.appState.l10n;
+    final prod = widget.product;
+    final prodName = (prod['name'] as String?) ?? (prod['product_name'] as String?) ?? 'Food Analysis';
+    final imageUrl = (prod['images'] as Map<String, dynamic>?)?['front'] as String?;
 
-    final nutrition = (product['nutrition'] as Map<String, dynamic>?) ?? const {};
+    final verdict = (_rec['verdict'] as String?) ?? 'VERIFY BEFORE BUYING';
+    final loc = _rec['localization'] as Map<String, dynamic>?;
+    final displayExplanation = (loc != null && loc['is_translated'] == true)
+        ? (loc['localized_explanation'] as String? ?? _rec['simple_explanation'] as String? ?? '')
+        : (_rec['simple_explanation'] as String? ?? '');
+
+    final reasons = List<String>.from(_rec['main_reasons'] ?? const []);
+    final allergyConcerns = List<Map<String, dynamic>>.from(_rec['allergy_concerns'] ?? const []);
+    final dietConflicts = List<Map<String, dynamic>>.from(_rec['dietary_conflicts'] ?? const []);
+    final nutrConcerns = List<Map<String, dynamic>>.from(_rec['nutrition_concerns'] ?? const []);
+    final missing = List<String>.from(_rec['missing_information'] ?? const []);
+    final verifySteps = List<String>.from(_rec['verification_instructions'] ?? const []);
+    final limitations = List<String>.from(_rec['limitations'] ?? const []);
+
+    final nutrition = (prod['nutrition'] as Map<String, dynamic>?) ?? const {};
     final nutrients = (nutrition['nutrients'] as Map<String, dynamic>?) ?? const {};
-    final additives = List<Map<String, dynamic>>.from(product['additives_detected'] ?? const []);
-    final explicitAll = List<Map<String, dynamic>>.from(product['explicit_allergens'] ?? const []);
-    final precAll = List<Map<String, dynamic>>.from(product['precautionary_allergens'] ?? const []);
+    final completeness = ((nutrition['completeness_ratio'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0);
+    final basis = (nutrition['basis_detected'] as String?) ?? 'per_100g';
 
-    final ml = (product['ml_predictions'] as Map<String, dynamic>?) ?? const {};
+    final matchedIngredients = List<Map<String, dynamic>>.from(prod['matched_ingredients'] ?? const []);
+    final additives = List<Map<String, dynamic>>.from(prod['additives_detected'] ?? const []);
+    final explicitAll = List<Map<String, dynamic>>.from(prod['explicit_allergens'] ?? const []);
+    final precAll = List<Map<String, dynamic>>.from(prod['precautionary_allergens'] ?? const []);
+
+    final ml = (prod['ml_predictions'] as Map<String, dynamic>?) ?? const {};
     final nova = (ml['nova'] as Map<String, dynamic>?) ?? const {};
     final grade = (ml['nutrition_grade'] as Map<String, dynamic>?) ?? const {};
 
+    final evidence = (_rec['evidence_and_sources'] as Map<String, dynamic>?) ?? const {};
+    final sources = List<String>.from(evidence['sources'] ?? const []);
+    final conflicts = List<Map<String, dynamic>>.from(
+      widget.fusionMeta?['nutrient_conflicts'] ?? evidence['nutrient_conflicts'] ?? const [],
+    );
+
     return Scaffold(
-      appBar: AppBar(title: Text((product['name'] as String?) ?? (product['product_name'] as String?) ?? 'Food Analysis')),
+      appBar: AppBar(title: Text(prodName)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // 1. Product Header Card
           SmartFoodCard(
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                VerdictBadge(verdict: verdict),
-                const SizedBox(height: 10),
-                Text((recommendation['simple_explanation'] as String?) ?? ''),
-                const SizedBox(height: 8),
-                Text(
-                  'Profile: ${(recommendation['profile_summary']?['profile_label'] as String?) ?? appState.activeProfileLabel}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                if (imageUrl != null && imageUrl.isNotEmpty)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      imageUrl,
+                      width: 68,
+                      height: 68,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.fastfood_outlined, size: 48),
+                    ),
+                  )
+                else
+                  const Icon(Icons.fastfood_outlined, size: 48),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(prodName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      Text('Brand: ${prod['brand'] ?? l10n.t('unavailable')}'),
+                      Text('Barcode: ${prod['barcode'] ?? l10n.t('unavailable')}'),
+                      Text('Category: ${prod['category'] ?? l10n.t('unavailable')}'),
+                      Text('Qty: ${prod['quantity_text'] ?? l10n.t('unavailable')} • Serving: ${prod['serving_size_g'] != null ? '${prod['serving_size_g']} g' : l10n.t('unavailable')}'),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
 
-          if (reasons.isNotEmpty)
-            SmartFoodCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Key Reasons', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  const SizedBox(height: 6),
-                  ...reasons.map((r) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('• $r'),
-                      )),
-                ],
-              ),
-            ),
-          const SizedBox(height: 12),
-
+          // 2. Profile Switcher & Personalized Purchase Recommendation
           SmartFoodCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Nutrition (${nutrition['basis_detected'] ?? 'per_100g'})',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Profile: ${widget.appState.activeProfileLabel}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                    ),
+                    PopupMenuButton<String?>(
+                      onSelected: _recalculating ? null : _switchProfileAndRecalculate,
+                      itemBuilder: (ctx) => [
+                        const PopupMenuItem<String?>(value: null, child: Text('Personal / General Profile')),
+                        ...widget.appState.familyProfiles.map(
+                          (fp) => PopupMenuItem<String?>(
+                            value: fp.id,
+                            child: Text('${fp.memberName} (${fp.relationshipLabel})'),
+                          ),
+                        ),
+                      ],
+                      child: const Chip(
+                        label: Text('Switch Profile'),
+                        avatar: Icon(Icons.swap_horiz, size: 16),
+                      ),
+                    ),
+                  ],
                 ),
+                if (_recalculating) const LinearProgressIndicator(),
+                if (_recalcError != null)
+                  Text(_recalcError!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12)),
                 const SizedBox(height: 8),
+                VerdictBadge(verdict: verdict),
+                if (loc != null && loc['is_translated'] == true) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${loc['localized_verdict']} — ${l10n.t('translatedNotice')}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(displayExplanation),
+                if (allergyConcerns.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ...allergyConcerns.map((a) => Text('Allergy Alert: ${a['reason']}', style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w600))),
+                ],
+                if (dietConflicts.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  ...dietConflicts.map((d) => Text('Dietary Conflict (${d['preference']}): ${(d['reasons'] as List).join(', ')}', style: const TextStyle(color: Color(0xFFDC2626)))),
+                ],
+                if (nutrConcerns.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  ...nutrConcerns.map((n) => Text('• ${n['reason']}')),
+                ],
+                if (reasons.isNotEmpty && nutrConcerns.isEmpty && allergyConcerns.isEmpty) ...[
+                  const SizedBox(height: 6),
+                  ...reasons.map((r) => Text('• $r')),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 3. Action Shortcuts (AI Assistant, Compare, Alternatives)
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.smart_toy_outlined, size: 18),
+                  label: const Text('Assistant', overflow: TextOverflow.ellipsis),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AiAssistantScreen(appState: widget.appState, product: prod),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.compare_arrows, size: 18),
+                  label: const Text('Compare', overflow: TextOverflow.ellipsis),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProductComparisonScreen(
+                        appState: widget.appState,
+                        initialProducts: [prod],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.eco_outlined, size: 18),
+                  label: const Text('Alternatives', overflow: TextOverflow.ellipsis),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AlternativesScreen(appState: widget.appState, targetProduct: prod),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 4. Nutrition Facts Card
+          SmartFoodCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${l10n.t('nutritionFacts')} ($basis)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Data Completeness', style: TextStyle(fontSize: 12)),
+                    Text('${(completeness * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(value: completeness),
+                const SizedBox(height: 10),
                 ...nutrients.entries.map((e) {
                   final m = e.value as Map<String, dynamic>;
                   final val = m['value'];
-                  final display = val == null ? 'Unavailable' : '$val ${m['unit']} (${m['status']})';
+                  final display = val == null ? l10n.t('unavailable') : '$val ${m['unit']} (${m['status']})';
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
@@ -101,43 +295,73 @@ class ProductResultScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
+          // 5. Ingredients, Additives & Allergens (Expandable)
           SmartFoodCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Allergens & Additives', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(l10n.t('ingredientsAndAdditives'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 6),
-                Text('Explicit Allergens: ${explicitAll.isEmpty ? 'None detected' : explicitAll.map((a) => a['name']).join(', ')}'),
-                Text('May Contain (Precautionary): ${precAll.isEmpty ? 'None detected' : precAll.map((a) => a['name']).join(', ')}'),
+                Text('Original Ingredients: ${prod['ingredients_text'] ?? l10n.t('unavailable')}'),
                 const SizedBox(height: 8),
-                if (additives.isEmpty)
-                  const Text('Additives Detected: None')
-                else
-                  ...additives.map((a) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('• ${a['code']} (${a['name']}) — ${a['functional_class']}: ${a['purpose_explanation']}'),
+                Text('Explicit Allergens: ${explicitAll.isEmpty ? 'None declared on available label' : explicitAll.map((a) => a['name']).join(', ')}'),
+                Text('May Contain (Precautionary): ${precAll.isEmpty ? 'None declared' : precAll.map((a) => a['name']).join(', ')}'),
+                if (matchedIngredients.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ...matchedIngredients.map((ing) => ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text((ing['canonical_name'] as String?) ?? 'Ingredient', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text((ing['category'] as String?) ?? 'Ingredient', style: const TextStyle(fontSize: 12)),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text((ing['description'] as String?) ?? 'No description available.'),
+                          ),
+                        ],
                       )),
+                ],
+                if (additives.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text('Food Additives (INS / E-Numbers)', style: TextStyle(fontWeight: FontWeight.w600)),
+                  ...additives.map((a) => ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text('${a['code']} — ${a['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text((a['functional_class'] as String?) ?? '', style: const TextStyle(fontSize: 12)),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text((a['purpose_explanation'] as String?) ?? ''),
+                          ),
+                        ],
+                      )),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 12),
 
+          // 6. AI/ML Estimates & Data Reliability
           SmartFoodCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('AI/ML Prototype Estimates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(l10n.t('mlEstimates'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 6),
-                Text('NOVA Class: ${nova['nova_class'] ?? 'Unavailable'}'),
-                Text('Estimated Nutrition Grade: ${grade['grade'] ?? 'Unavailable'}'),
+                Text('NOVA Processing Estimate: ${nova['nova_class'] ?? l10n.t('unavailable')} ${nova['confidence'] != null ? '(model confidence ${(nova['confidence'] as num).toStringAsFixed(2)})' : ''}'),
+                Text('Nutritional Quality Estimate: ${grade['grade'] ?? l10n.t('unavailable')} (prototype Random Forest — not an official Nutri-Score certification)'),
+                const Divider(height: 20),
+                Text(l10n.t('dataReliability'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 6),
+                Text('Sources: ${sources.join(', ')}'),
+                if (conflicts.isNotEmpty)
+                  ...conflicts.map((c) => Text('Conflict (${c['nutrient_key']}): ${c['source_a']}=${c['value_a']} vs ${c['source_b']}=${c['value_b']}', style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12))),
                 ...missing.map((m) => Text('Missing: $m', style: const TextStyle(color: Color(0xFFD97706), fontSize: 12))),
                 ...verifySteps.map((v) => Text('Verify: $v', style: const TextStyle(fontSize: 12))),
                 const SizedBox(height: 4),
-                ...limitations.map((l) => Text('Note: $l', style: const TextStyle(fontSize: 11))),
-                if (originalOcrText != null && originalOcrText!.isNotEmpty) ...[
+                ...limitations.map((l) => Text('Limitation: $l', style: const TextStyle(fontSize: 11))),
+                if (widget.originalOcrText != null && widget.originalOcrText!.isNotEmpty) ...[
                   const Divider(),
-                  Text('Preserved Raw OCR Text:\n$originalOcrText', style: const TextStyle(fontSize: 11)),
+                  Text('Preserved Raw OCR Text:\n${widget.originalOcrText}', style: const TextStyle(fontSize: 11)),
                 ],
               ],
             ),

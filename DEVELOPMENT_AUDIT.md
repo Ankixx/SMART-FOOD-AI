@@ -32,23 +32,24 @@
 - `react@^19.0.0`, `react-dom@^19.0.0`, `react-router-dom@^7.4.0`
 - `vite@^6.2.4`, `@vitejs/plugin-react@^4.3.4`, `tailwindcss@^4.0.17`, `@tailwindcss/vite@^4.0.17`
 
-## 3. Architecture & Implemented Components (Phases 1–4 + Milestones 5A–5B)
+## 3. Architecture & Implemented Components (Phases 1–4 + Milestones 5A–5C)
 
-1. **Centralized Backend (`backend/`)**: FastAPI app with OpenAPI (`/api/v1/openapi.json`), `/api/v1/health`, `/api/v1/health/ready`, `/api/v1/auth/*` (registration, login with lockout, JWT refresh rotation, logout, session revocation, verification/reset, account deletion), `/api/v1/customer/*` (privacy consents, optional health profile, family profiles CRUD, `en`/`kn`/`hi` i18n bundles), `/api/v1/analysis/*`, `/api/v1/products/*`, and `/api/v1/recommendations/*`.
+1. **Centralized Backend (`backend/`)**: FastAPI app with OpenAPI (`/api/v1/openapi.json`), `/api/v1/health`, `/api/v1/health/ready`, `/api/v1/auth/*`, `/api/v1/customer/*`, `/api/v1/analysis/*`, `/api/v1/products/*`, and `/api/v1/recommendations/*` (including `?lang=en|kn|hi` localization and `image_url`-enriched alternatives).
 2. **Database Schema & Migrations**: SQLAlchemy 2.0 ORM (30 domain tables) + Alembic migrations `7b6d39f780b9_initial_schema.py` and `c49493d2668a_phase5_customer_features.py`.
 3. **AI/ML & OCR**: OpenCV preprocessing + Dual Hybrid OCR (`RapidOCR PP-OCRv4` + `Tesseract 5.5.3`) + `nova_tfidf_logreg` `v1.0.0` & `nutrition_rf` `v1.0.0` trained on 2,432 Open Food Facts (`ODbL v1.0`) products.
-4. **Customer Android App (`mobile/`, Milestones 5A–5B)**: Flutter 3.50.2 Android runner + NDK `28.2.13676358` + CMake `3.22.1`, Material 3 light/dark theme, `en`/`kn`/`hi` l10n, `ApiClient` (JSON + multipart + JWT refresh), `AppState`, Splash, Onboarding, Auth screens, `MainShell`, `HomeDashboardScreen`, `HealthProfileScreen`, `FamilyProfilesScreen`, `BarcodeScannerScreen`, `LabelScannerScreen`, `ProductSearchScreen`, `ProductResultScreen`, and verified debug APK build.
+4. **Customer Android App (`mobile/`, Milestones 5A–5C)**: Flutter 3.50.2 Android runner + NDK `28.2.13676358`, Material 3 light/dark theme, `en`/`kn`/`hi` l10n, `ApiClient`, `AppState`, Splash, Onboarding, Auth screens, `MainShell`, `HomeDashboardScreen`, `HealthProfileScreen`, `FamilyProfilesScreen`, `BarcodeScannerScreen`, `LabelScannerScreen`, `ProductSearchScreen`, extended `ProductResultScreen`, `AiAssistantScreen`, `ProductComparisonScreen`, `AlternativesScreen`, and verified debug APK build.
 5. **Admin Web (`apps/admin-web/`) & Public Web (`apps/public-web/`)**: Phase 1 scaffolds ready for Phases 6–7.
 
 ## 4. Executed Test & Verification Results
 
-- **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 26.69s** (isolated SQLite test DB).
+- **Offline Backend Suite (`pytest -m "not live_off" -v`)**: **40 passed in 27.38s** (isolated SQLite test DB).
 - **Live Open Food Facts Integration (`pytest -m "live_off" -v`)**: **1 passed in 4.22s** (Phase 4 baseline).
 - **Alembic PostgreSQL DDL & SQLite Upgrades (`7b6d39f780b9` → `c49493d2668a`)**: Exited `0`.
-- **Flutter Analyze & Widget Tests (`mobile/`)**: `flutter analyze --no-fatal-infos` reported `0 errors`, `0 warnings`, `16 info`; `flutter test` passed **4/4 tests**.
-- **Android Debug APK (`flutter build apk --debug`)**: **Built successfully** at `mobile/build/app/outputs/flutter-apk/app-debug.apk` (`176,601,073` bytes, SHA-256 `E0D8E351344868D720A973E0D413FBB4CB351EB1431108337517DBC3CF750CB4`).
+- **Flutter Analyze & Widget Tests (`mobile/`)**: `flutter analyze --no-fatal-infos` reported `0 errors`, `0 warnings`, `19 info`; `flutter test` passed **6/6 tests**.
+- **Android Debug APK (`flutter build apk --debug`)**: **Built successfully** at `mobile/build/app/outputs/flutter-apk/app-debug.apk` (`198,840,069` bytes, SHA-256 `12C3C148DC889AC95ECC4CF3D6EC80412605059A5F383B511D8FF7618C9C8424`).
+- **Physical Device / Emulator Check (`adb devices`)**: No connected device/emulator attached.
 - **ML Evaluations (Held-Out Test Splits, 0 leakage)**: `nova_tfidf_logreg` `v1.0.0` Accuracy `0.8631` (Macro F1 `0.8410`); `nutrition_rf` `v1.0.0` Accuracy `0.8090` (Macro F1 `0.8082`).
 
-## 5. Next Priority (Milestone 5C)
+## 5. Next Priority (Milestone 5D)
 - Tracked against [REQUIREMENTS_TRACEABILITY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SMART-FOOD-AI/docs/REQUIREMENTS_TRACEABILITY.md) (REQ-01 through REQ-34).
-- Implement Flutter AI Food Assistant chat, Product Comparison, and Healthier Alternatives screens (Milestone 5C), followed by Grocery/Bill Estimate PDF, Food Analysis PDF Reports, and Complaints (Milestone 5D).
+- Implement Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites (Milestone 5D).

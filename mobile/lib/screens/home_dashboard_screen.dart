@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../widgets/common_widgets.dart';
+import 'ai_assistant_screen.dart';
 import 'barcode_scanner_screen.dart';
 import 'family_profiles_screen.dart';
 import 'health_profile_screen.dart';
 import 'label_scanner_screen.dart';
+import 'product_comparison_screen.dart';
 import 'product_search_screen.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
@@ -77,6 +79,22 @@ class HomeDashboardScreen extends StatelessWidget {
         color: const Color(0xFF2563EB),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => FamilyProfilesScreen(appState: appState)),
+        ),
+      ),
+      (
+        icon: Icons.smart_toy_outlined,
+        label: 'AI Assistant',
+        color: const Color(0xFF059669),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => AiAssistantScreen(appState: appState)),
+        ),
+      ),
+      (
+        icon: Icons.compare_arrows_rounded,
+        label: 'Compare Foods',
+        color: const Color(0xFF0284C7),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => ProductComparisonScreen(appState: appState)),
         ),
       ),
       (

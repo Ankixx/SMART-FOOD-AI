@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,10 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartfood_ai/core/app_state.dart';
 import 'package:smartfood_ai/core/l10n.dart';
 import 'package:smartfood_ai/main.dart';
+import 'package:smartfood_ai/screens/ai_assistant_screen.dart';
+import 'package:smartfood_ai/screens/alternatives_screen.dart';
 import 'package:smartfood_ai/screens/auth_screens.dart';
 import 'package:smartfood_ai/screens/family_profiles_screen.dart';
 import 'package:smartfood_ai/screens/health_profile_screen.dart';
 import 'package:smartfood_ai/screens/home_dashboard_screen.dart';
+import 'package:smartfood_ai/screens/product_comparison_screen.dart';
 import 'package:smartfood_ai/screens/product_result_screen.dart';
 import 'package:smartfood_ai/screens/product_search_screen.dart';
 import 'package:smartfood_ai/widgets/common_widgets.dart';
@@ -37,9 +42,9 @@ void main() {
   });
 
   testWidgets('AppL10n translates into English, Kannada, and Hindi', (tester) async {
-    expect(const AppL10n('en').t('login'), 'Sign In');
-    expect(const AppL10n('kn').t('login'), 'ಲಾಗಿನ್ ಆಗಿ');
-    expect(const AppL10n('hi').t('login'), 'लॉग इन करें');
+    expect(const AppL10n('en').t('aiAssistant'), 'AI Food Assistant');
+    expect(const AppL10n('kn').t('aiAssistant'), 'AI ಆಹಾರ ಸಹಾಯಕ');
+    expect(const AppL10n('hi').t('aiAssistant'), 'AI फूड असिस्टेंट');
   });
 
   testWidgets('VerdictBadge renders all four verdict texts with icons', (tester) async {
@@ -63,7 +68,7 @@ void main() {
     }
   });
 
-  testWidgets('Milestone 5B Dashboard, HealthProfile, FamilyProfiles, Search & Result render cleanly', (tester) async {
+  testWidgets('Milestone 5B Dashboard, HealthProfile, FamilyProfiles & Search render cleanly', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final fakeClient = MockClient((request) async => http.Response('{"products":[]}', 200));
     final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
@@ -76,8 +81,8 @@ void main() {
       ),
     );
     expect(find.text('Quick Actions'), findsOneWidget);
-    expect(find.text('Barcode Scan'), findsOneWidget);
-    expect(find.text('Product Search'), findsOneWidget);
+    expect(find.text('AI Assistant'), findsOneWidget);
+    expect(find.text('Compare Foods'), findsOneWidget);
 
     await tester.pumpWidget(MaterialApp(home: HealthProfileScreen(appState: appState)));
     expect(find.text('Optional Health Profile'), findsOneWidget);
@@ -90,34 +95,175 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: ProductSearchScreen(appState: appState)));
     expect(find.text('Product Search'), findsOneWidget);
+  });
+
+  testWidgets('Milestone 5C ProductResultScreen displays nutrition, additives, ML & conflicts', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final fakeClient = MockClient((request) async => http.Response('{}', 200));
+    final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
 
     await tester.pumpWidget(
       MaterialApp(
         home: ProductResultScreen(
           appState: appState,
           product: const {
-            'name': 'Test Oats',
+            'name': 'Choco Cream Biscuit',
+            'brand': 'TestCo',
+            'barcode': '8901063151536',
+            'category': 'Biscuits',
+            'quantity_text': '100 g',
+            'ingredients_text': 'Wheat Flour, Sugar, Milk Solids, INS 322',
+            'matched_ingredients': [
+              {'canonical_name': 'Sugar', 'category': 'Sweetener', 'description': 'Refined sucrose.'}
+            ],
+            'additives_detected': [
+              {'code': 'INS 322', 'name': 'Lecithins', 'functional_class': 'Emulsifier', 'purpose_explanation': 'Blends fat and water.'}
+            ],
+            'explicit_allergens': [
+              {'name': 'Milk & Dairy'}
+            ],
+            'precautionary_allergens': [],
             'nutrition': {
               'basis_detected': 'per_100g',
+              'completeness_ratio': 0.75,
               'nutrients': {
-                'energy_kcal': {'value': 375.0, 'unit': 'kcal', 'status': 'verified'},
+                'energy_kcal': {'value': 485.0, 'unit': 'kcal', 'status': 'verified'},
                 'trans_fat_g': {'value': null, 'unit': 'g', 'status': 'unavailable'},
               },
             },
+            'ml_predictions': {
+              'nova': {'status': 'predicted', 'nova_class': 4, 'confidence': 0.91},
+              'nutrition_grade': {'status': 'predicted', 'grade': 'E'},
+            },
           },
           recommendation: const {
-            'verdict': 'BUY — CONDITIONAL CHOICE',
-            'simple_explanation': 'Clean oats.',
-            'main_reasons': ['No concerns found.'],
-            'missing_information': [],
-            'verification_instructions': ['Check pack.'],
+            'verdict': 'AVOID BUYING',
+            'simple_explanation': 'Contains Milk & Dairy.',
+            'main_reasons': ['Milk allergy match.'],
+            'allergy_concerns': [{'reason': 'Contains Milk & Dairy.'}],
+            'dietary_conflicts': [],
+            'nutrition_concerns': [],
+            'missing_information': ['Unavailable: trans_fat_g'],
+            'verification_instructions': ['Check physical pack.'],
             'limitations': ['Prototype screening rules.'],
+            'evidence_and_sources': {
+              'sources': ['open_food_facts'],
+              'nutrient_conflicts': [
+                {'nutrient_key': 'total_sugars_g', 'source_a': 'barcode_db', 'value_a': 30, 'source_b': 'ocr', 'value_b': 15}
+              ],
+            },
           },
         ),
       ),
     );
-    expect(find.text('Test Oats'), findsOneWidget);
+
+    expect(find.text('Choco Cream Biscuit'), findsAtLeastNWidgets(1));
+    expect(find.text('AVOID BUYING'), findsOneWidget);
     expect(find.text('Unavailable'), findsOneWidget);
-    expect(find.text('BUY — CONDITIONAL CHOICE'), findsOneWidget);
+    expect(find.text('Assistant'), findsOneWidget);
+    expect(find.text('Compare'), findsOneWidget);
+    expect(find.text('Alternatives'), findsOneWidget);
+  });
+
+  testWidgets('Milestone 5C AiAssistantScreen, ProductComparisonScreen & AlternativesScreen work with API', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final fakeClient = MockClient((request) async {
+      const jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+      if (request.url.path.endsWith('/recommendations/assistant')) {
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'answer': 'INS 330 (Citric Acid) is an acidity regulator.',
+              'verdict': 'BUY — CONDITIONAL CHOICE',
+              'citations': ['knowledge_base:INS 330'],
+            }),
+          ),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (request.url.path.endsWith('/recommendations/compare')) {
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'ranking_status': 'ranked',
+              'goal_fit_explanation': 'Oat Biscuit best fits reduce_sugar.',
+              'refusal_reasons': [],
+              'products': [
+                {
+                  'name': 'Oat Biscuit',
+                  'personalized_verdict': 'BUY — CONDITIONAL CHOICE',
+                  'nutrition_basis': 'per_100g',
+                  'nova_class': 3,
+                  'nutrition_grade': 'B',
+                  'metrics': {'energy_kcal': 420, 'total_sugars_g': 8, 'protein_g': 9},
+                  'additives_count': 1,
+                  'explicit_allergens': ['Wheat & Gluten'],
+                }
+              ],
+            }),
+          ),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (request.url.path.endsWith('/recommendations/alternatives')) {
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'status': 'found',
+              'note': 'Real category records.',
+              'alternatives': [
+                {
+                  'name': 'Wholegrain Oat Cracker',
+                  'brand': 'GoodBake',
+                  'nutrition_grade': 'A',
+                  'nova_class': 2,
+                  'personalized_verdict': 'BUY — CONDITIONAL CHOICE',
+                  'reasons': ['Lower sugars (2g vs 30g)'],
+                }
+              ],
+            }),
+          ),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      return http.Response('{}', 200, headers: jsonHeaders);
+    });
+    final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
+
+    // 1. AI Assistant sends suggested question and displays grounded answer
+    await tester.pumpWidget(MaterialApp(home: AiAssistantScreen(appState: appState)));
+    await tester.tap(find.text('Should I buy this product?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('acidity regulator'), findsOneWidget);
+
+    // 2. Product Comparison renders ranked summary
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProductComparisonScreen(
+          appState: appState,
+          initialProducts: const [
+            {'name': 'Oat Biscuit'},
+            {'name': 'Cream Biscuit'},
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Oat Biscuit best fits reduce_sugar.'), findsOneWidget);
+
+    // 3. Alternatives Screen renders real category alternative
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlternativesScreen(
+          appState: appState,
+          targetProduct: const {'name': 'Cream Biscuit', 'category': 'Biscuits'},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Wholegrain Oat Cracker'), findsOneWidget);
   });
 }
