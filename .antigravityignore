@@ -1,0 +1,15 @@
+node_modules/
+.venv/
+.mlvenv/
+backups/
+dist/
+build/
+.dart_tool/
+__pycache__/
+*.pyc
+*.pkl
+*.joblib
+*.h5
+*.onnx
+*.apk
+uploads/

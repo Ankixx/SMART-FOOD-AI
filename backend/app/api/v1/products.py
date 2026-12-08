@@ -1,0 +1,420 @@
+"""FastAPI endpoints for product intelligence: barcode lookup, search, fusion, corrections, comparison, alternatives."""
+
+import json
+from typing import Any
+import uuid
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.db.session import get_db
+from app.ml.nutrition_parser import parse_nutrition_text
+from app.ocr.engine import run_hybrid_ocr
+from app.schemas.products import (
+    CorrectionCreateRequest,
+    CorrectionResponse,
+    DataFusionRequest,
+    ManualProductCreateRequest,
+    ProductCompareRequest,
+)
+from app.services.barcode import validate_barcode
+from app.services.data_fusion import fuse_product_sources
+from app.services.gemini_vision import extract_label_with_gemini_vision
+from app.services.openfoodfacts import (
+    OpenFoodFactsError,
+    lookup_product_by_barcode,
+    search_products,
+)
+from app.services.product_intelligence import (
+    compare_products_fairly,
+    find_healthier_alternatives,
+    get_product_by_id,
+    list_product_corrections,
+    save_manual_product,
+    submit_product_correction,
+)
+
+router = APIRouter(prefix="/products", tags=["product-intelligence"])
+
+_ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+
+
+def _is_valid_image_bytes(data: bytes) -> bool:
+    return (
+        data.startswith(b"\xff\xd8\xff")
+        or data.startswith(b"\x89PNG\r\n\x1a\n")
+        or (len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    )
+
+
+def _build_ocr_record(
+    ingredients_text: str,
+    nutrition_text: str,
+    name: str | None = None,
+    brand: str | None = None,
+    variant: str | None = None,
+    quantity_text: str | None = None,
+    confidence: float | None = None,
+    source_tag: str = "ocr",
+) -> dict[str, Any]:
+    parsed_nutrition = parse_nutrition_text(
+        nutrition_text or ingredients_text,
+        source=source_tag,
+        default_status="provisional_ocr",
+        confidence=confidence,
+    ).to_dict()
+    return {
+        "name": name,
+        "brand": brand,
+        "variant": variant,
+        "quantity_text": quantity_text,
+        "serving_size_g": parsed_nutrition["serving_size_g"],
+        "nutrition_basis": parsed_nutrition["basis_detected"],
+        "ingredients_text": ingredients_text or None,
+        "nutrition": parsed_nutrition,
+    }
+
+
+@router.get("/barcode/{barcode}", summary="Validate barcode and retrieve product intelligence from cache or Open Food Facts")
+def get_product_by_barcode(
+    barcode: str,
+    force_refresh: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    validation = validate_barcode(barcode)
+    if not validation.is_valid or not validation.normalized_code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": "invalid_barcode",
+                "message": validation.error_reason,
+                "barcode_format": validation.barcode_format,
+            },
+        )
+
+    try:
+        product = lookup_product_by_barcode(
+            db=db,
+            barcode=validation.normalized_code,
+            force_refresh=force_refresh,
+        )
+    except OpenFoodFactsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "open_food_facts_unavailable",
+                "message": str(exc),
+                "offer_label_scan": True,
+            },
+        ) from exc
+
+    if product is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": "product_not_found",
+                "barcode": validation.normalized_code,
+                "barcode_format": validation.barcode_format,
+                "message": "Product not found in Open Food Facts. Please scan the food label or enter details manually.",
+                "offer_label_scan": True,
+            },
+        )
+
+    return {
+        "barcode_validation": {
+            "is_valid": validation.is_valid,
+            "normalized_code": validation.normalized_code,
+            "format": validation.barcode_format,
+        },
+        "product": product,
+    }
+
+
+@router.get("/search", summary="Search products by name, brand, or category across local cache and Open Food Facts")
+def search_products_endpoint(
+    q: str | None = Query(default=None, max_length=120),
+    brand: str | None = Query(default=None, max_length=120),
+    category: str | None = Query(default=None, max_length=120),
+    page: int = Query(default=1, ge=1, le=50),
+    page_size: int = Query(default=15, ge=1, le=50),
+    include_live_off: bool = Query(default=True),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not any((q, brand, category)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide at least one search filter: q, brand, or category.",
+        )
+    return search_products(
+        db=db,
+        query=q,
+        brand=brand,
+        category=category,
+        page=page,
+        page_size=page_size,
+        include_live_off=include_live_off,
+    )
+
+
+@router.post("/manual", summary="Save manually entered food product label data and run analysis")
+def create_manual_product_endpoint(
+    payload: ManualProductCreateRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if payload.barcode:
+        validation = validate_barcode(payload.barcode)
+        if not validation.is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid barcode: {validation.error_reason}",
+            )
+    return save_manual_product(db, payload.model_dump())
+
+
+@router.post("/fuse", summary="Fuse barcode DB, OCR text, and manual overrides with conflict detection")
+def fuse_sources_endpoint(
+    payload: DataFusionRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    barcode_record: dict[str, Any] | None = None
+    warnings: list[str] = []
+
+    if payload.barcode:
+        validation = validate_barcode(payload.barcode)
+        if not validation.is_valid or not validation.normalized_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid barcode: {validation.error_reason}",
+            )
+        try:
+            barcode_record = lookup_product_by_barcode(
+                db=db,
+                barcode=validation.normalized_code,
+                force_refresh=payload.force_refresh_barcode,
+            )
+            if barcode_record is None:
+                warnings.append(
+                    f"Barcode {validation.normalized_code} not found in Open Food Facts; proceeding with remaining sources."
+                )
+        except OpenFoodFactsError as exc:
+            warnings.append(f"Open Food Facts lookup failed ({exc}); proceeding with remaining sources.")
+
+    ocr_record = None
+    if payload.ocr_source:
+        ocr_record = _build_ocr_record(
+            ingredients_text=payload.ocr_source.ingredients_text,
+            nutrition_text=payload.ocr_source.nutrition_text,
+            name=payload.ocr_source.name,
+            brand=payload.ocr_source.brand,
+            variant=payload.ocr_source.variant,
+            quantity_text=payload.ocr_source.quantity_text,
+            confidence=payload.ocr_source.confidence,
+            source_tag="ocr",
+        )
+
+    overrides = payload.manual_overrides.model_dump(exclude_none=True) if payload.manual_overrides else None
+    if not barcode_record and not ocr_record and not overrides:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No usable source available to fuse (barcode missing and no OCR/manual data supplied).",
+        )
+
+    result = fuse_product_sources(
+        barcode_record=barcode_record,
+        ocr_record=ocr_record,
+        manual_overrides=overrides,
+    )
+    result["warnings"] = warnings + result["warnings"]
+    return result
+
+
+@router.post("/fuse-image", summary="Upload food label image + optional barcode for OCR, optional consented Gemini Vision, and validated fusion")
+async def fuse_image_endpoint(
+    file: UploadFile = File(...),
+    barcode: str | None = Form(default=None),
+    vision_consent: bool = Form(default=False),
+    manual_overrides_json: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    settings = get_settings()
+    if file.content_type and file.content_type.lower() not in _ALLOWED_IMAGE_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported image content type. Allowed: JPEG, PNG, WEBP.")
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+    if len(raw_bytes) > settings.max_upload_size_mb * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Uploaded image exceeds max allowed size.")
+    if not _is_valid_image_bytes(raw_bytes):
+        raise HTTPException(status_code=400, detail="Invalid image signature.")
+
+    barcode_record: dict[str, Any] | None = None
+    extra_warnings: list[str] = []
+    if barcode:
+        validation = validate_barcode(barcode)
+        if not validation.is_valid or not validation.normalized_code:
+            raise HTTPException(status_code=400, detail=f"Invalid barcode: {validation.error_reason}")
+        try:
+            barcode_record = lookup_product_by_barcode(db, validation.normalized_code)
+            if barcode_record is None:
+                extra_warnings.append("Barcode not found in Open Food Facts; analyzing uploaded label image directly.")
+        except OpenFoodFactsError as exc:
+            extra_warnings.append(f"Open Food Facts unavailable ({exc}); analyzing uploaded label image directly.")
+
+    ocr_res = run_hybrid_ocr(raw_bytes)
+    ocr_record = _build_ocr_record(
+        ingredients_text=ocr_res.text,
+        nutrition_text=ocr_res.text,
+        confidence=ocr_res.mean_confidence,
+        source_tag=f"ocr:{ocr_res.selected_engine}",
+    )
+
+    vision_meta = extract_label_with_gemini_vision(
+        raw_bytes,
+        mime_type=file.content_type or "image/jpeg",
+        user_consent=vision_consent,
+    )
+    vision_record = None
+    if vision_meta["used"] and vision_meta.get("extracted"):
+        ext = vision_meta["extracted"]
+        vision_record = _build_ocr_record(
+            ingredients_text=ext.get("ingredients_text") or "",
+            nutrition_text=ext.get("nutrition_text") or "",
+            name=ext.get("product_name"),
+            brand=ext.get("brand"),
+            variant=ext.get("variant"),
+            quantity_text=ext.get("quantity_text"),
+            confidence=0.85,
+            source_tag="gemini_vision",
+        )
+
+    overrides = None
+    if manual_overrides_json:
+        try:
+            overrides = json.loads(manual_overrides_json)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON in manual_overrides_json.") from exc
+
+    fused = fuse_product_sources(
+        barcode_record=barcode_record,
+        ocr_record=ocr_record,
+        vision_record=vision_record,
+        manual_overrides=overrides,
+    )
+    fused["warnings"] = extra_warnings + ocr_res.warnings + fused["warnings"]
+    fused["ocr_summary"] = {
+        "selected_engine": ocr_res.selected_engine,
+        "selected_variant": ocr_res.selected_variant,
+        "mean_confidence": ocr_res.mean_confidence,
+        "raw_text": ocr_res.text,
+    }
+    fused["gemini_vision"] = {
+        "used": vision_meta["used"],
+        "status": vision_meta["status"],
+        "reason": vision_meta["reason"],
+    }
+    return fused
+
+
+@router.post("/{product_id}/corrections", response_model=CorrectionResponse, summary="Submit a manual nutrition or metadata correction")
+def create_correction_endpoint(
+    product_id: uuid.UUID,
+    payload: CorrectionCreateRequest,
+    db: Session = Depends(get_db),
+) -> CorrectionResponse:
+    try:
+        corr = submit_product_correction(
+            db=db,
+            product_id=product_id,
+            field_name=payload.field_name,
+            new_value=payload.new_value,
+            reason=payload.reason,
+            apply_immediately=payload.apply_immediately,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return CorrectionResponse(
+        id=corr.id,
+        product_id=corr.product_id,
+        field_name=corr.field_name,
+        old_value=corr.old_value,
+        new_value=corr.new_value,
+        status=corr.status,
+        reason=corr.reason,
+        created_at=corr.created_at.isoformat(),
+        reviewed_at=corr.reviewed_at.isoformat() if corr.reviewed_at else None,
+    )
+
+
+@router.get("/{product_id}/corrections", response_model=list[CorrectionResponse], summary="List manual corrections for a product")
+def get_corrections_endpoint(
+    product_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> list[CorrectionResponse]:
+    rows = list_product_corrections(db, product_id)
+    return [
+        CorrectionResponse(
+            id=r.id,
+            product_id=r.product_id,
+            field_name=r.field_name,
+            old_value=r.old_value,
+            new_value=r.new_value,
+            status=r.status,
+            reason=r.reason,
+            created_at=r.created_at.isoformat(),
+            reviewed_at=r.reviewed_at.isoformat() if r.reviewed_at else None,
+        )
+        for r in rows
+    ]
+
+
+@router.post("/compare", summary="Fairly compare 2-4 products across nutrients, additives, allergens, NOVA, and grade")
+def compare_products_endpoint(
+    payload: ProductCompareRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    resolved: list[dict[str, Any]] = []
+    for pid in payload.product_ids:
+        prod = get_product_by_id(db, pid)
+        if prod is None:
+            raise HTTPException(status_code=404, detail=f"Product '{pid}' not found.")
+        resolved.append(prod)
+
+    for code in payload.barcodes:
+        val = validate_barcode(code)
+        if not val.is_valid or not val.normalized_code:
+            raise HTTPException(status_code=400, detail=f"Invalid barcode '{code}': {val.error_reason}")
+        try:
+            prod = lookup_product_by_barcode(db, val.normalized_code)
+        except OpenFoodFactsError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if prod is None:
+            raise HTTPException(status_code=404, detail=f"Barcode '{val.normalized_code}' not found.")
+        resolved.append(prod)
+
+    resolved.extend(payload.inline_products)
+    if len(resolved) < 2 or len(resolved) > 4:
+        raise HTTPException(status_code=400, detail="Provide between 2 and 4 products to compare.")
+
+    return compare_products_fairly(resolved)
+
+
+@router.get("/{product_id}/alternatives", summary="Retrieve real comparable healthier alternatives for a cached/manual product")
+def get_product_alternatives(
+    product_id: uuid.UUID,
+    limit: int = Query(default=5, ge=1, le=10),
+    include_live_off: bool = Query(default=True),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    prod = get_product_by_id(db, product_id)
+    if prod is None:
+        raise HTTPException(status_code=404, detail=f"Product '{product_id}' not found.")
+    return find_healthier_alternatives(
+        db=db,
+        target_product=prod,
+        limit=limit,
+        include_live_off=include_live_off,
+    )

@@ -1,0 +1,35 @@
+# Core Web & API
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+pydantic==2.11.1
+pydantic-settings==2.8.1
+email-validator==2.2.0
+python-multipart==0.0.20
+
+# Database & Migrations (PostgreSQL primary)
+sqlalchemy==2.0.39
+alembic==1.15.2
+psycopg[binary]==3.2.6
+
+# Security & Auth
+argon2-cffi==23.1.0
+PyJWT==2.10.1
+
+# HTTP Client & Rate Limiting
+httpx==0.28.1
+
+# PDF Generation
+reportlab==4.3.1
+
+# Phase 2: Computer Vision, OCR & Machine Learning
+opencv-python>=4.10.0
+numpy>=2.1.0
+pandas>=2.2.0
+scikit-learn>=1.6.0
+joblib>=1.4.0
+pytesseract==0.3.13
+rapidocr-onnxruntime==1.4.4
+
+# Testing
+pytest==8.3.5
+pytest-asyncio==0.26.0
