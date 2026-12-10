@@ -67,3 +67,13 @@
 1. **No Android device or emulator connected during the last device check** (`adb devices` empty).
 2. **SMTP Email Provider not configured** (`smtp_not_configured` reported honestly).
 3. **Optional `GEMINI_API_KEY`**: Gemini Vision falls back cleanly to local Hybrid OCR.
+
+## Checkpoint review before Phase 6C on 2026-12-10
+
+Confirmed branch integrate/mobile-and-admin at 1c98ed6 with an initially clean working tree. The focused review found three stale test fixtures in admin_kb_overrides.json loaded into analysis. Read-only PostgreSQL checks found zero eligible ingredient, additive or allergen overrides. Cleared those three file entries to match the database. The integration had already isolated the administrator test file writes in a temporary directory.
+
+Focused administrator tests passed 11 tests in 5.63 seconds with one Starlette deprecation warning. Source comparison confirmed retained admin authentication, CORS and security middleware. Registered administrator routes and baseline wheat/milk allergen detection were checked. This review covers the inspected integration boundaries.
+
+The override cleanup is an uncommitted review correction. Phase 6C awaits the requested checkpoint approval after an authenticated browser walkthrough of login, dashboard, catalog and knowledge-base screens, refresh, sessions, audit logs and logout.
+
+User-reported administrator browser verification on 2026-12-10 passed all 13 checks, including Sessions management. The user approved Phase 6C. Current source changes comprise the verified knowledge-base cleanup and documentation. Git inspection found no additional Sessions source changes.

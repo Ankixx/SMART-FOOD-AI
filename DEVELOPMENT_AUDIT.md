@@ -104,3 +104,13 @@ Project 1 supplied the Phase 6B base at `10e9a54`. The integration applies the s
 - The debug build used the USB reverse endpoint on port 8000. Android apksigner verified the resulting 199,015,044-byte APK. SHA-256 was `673B2EB424B86E977C4746EE149FC1941FD76F7EFD47EC894155D9918F8C3917`. Gradle reported future Kotlin plugin compatibility warnings for mobile_scanner and share_plus.
 - All seven ML artifact files and backend configuration matched the backup. Stored accuracy and macro F1 were 86.31% and 84.10% for NOVA, and 80.90% and 80.82% for nutrition. Runtime confidence thresholds were 0.50 and 0.45 respectively.
 - Windows startup detected the active adapter IPv4 address. The default loopback binding passed the repeat-start and shutdown smoke test. An explicit `-BindAddress` accepts an assigned adapter IPv4 address for LAN testing. Physical phone connectivity, real-label accuracy and an authenticated browser walkthrough await review.
+
+## Checkpoint review before Phase 6C on 2026-12-10
+
+Confirmed branch integrate/mobile-and-admin at 1c98ed6 with an initially clean working tree. The focused review found three stale test fixtures in admin_kb_overrides.json loaded into analysis. Read-only PostgreSQL checks found zero eligible ingredient, additive or allergen overrides. Cleared those three file entries to match the database. The integration had already isolated the administrator test file writes in a temporary directory.
+
+Focused administrator tests passed 11 tests in 5.63 seconds with one Starlette deprecation warning. Source comparison confirmed retained admin authentication, CORS and security middleware. Registered administrator routes and baseline wheat/milk allergen detection were checked. This review covers the inspected integration boundaries.
+
+The override cleanup is an uncommitted review correction. Phase 6C awaits the requested checkpoint approval after an authenticated browser walkthrough of login, dashboard, catalog and knowledge-base screens, refresh, sessions, audit logs and logout.
+
+User-reported administrator browser verification on 2026-12-10 passed all 13 checks, including Sessions management. The user approved Phase 6C. Current source changes comprise the verified knowledge-base cleanup and documentation. Git inspection found no additional Sessions source changes.
