@@ -117,3 +117,16 @@ npm.cmd run build
 ```
 
 The SQL generation command validates migration DDL without applying it to a database. Run `alembic upgrade head` only after configuring the intended local PostgreSQL database.
+
+## Internal support desk
+
+Sign in at `http://localhost:5174` with an existing administrator account. Super administrators can open Complaints, Reports, Notifications and Complaint analytics. Complaint reviewers can open unassigned cases and their own cases, claim a case and access analysis reports linked by both customer and scan. Analysts can open aggregate complaint analytics. Product managers have no support desk permissions.
+
+1. For a Phase 6C browser check, sign in as Super Admin and open **Recommendation rules**, **ML models** and **Evaluation results**. Check the effective rule version and custom version list, inspect the two registry entries and open a measured evaluation chart.
+2. Open **Complaints**, search by ticket, product or barcode and select a case. Review its masked customer reference, product, evidence images and any linked analysis reports. A submitted complaint is retained for internal review. Only drafts can be deleted by their owner.
+3. Select an eligible reviewer, then move the case from Submitted to Under review. Enter an internal note or customer-facing response in its respective field and confirm **Save review**. Additional information required can return to Under review. Resolved and Rejected are terminal and require a response. If another reviewer saved first, reload the case before editing.
+4. Use **Prepare PDF**, then **Download PDF** on the case or report. Analysis-report previews and exports include product facts. Customer health profiles and personalized advice are excluded. Complaint PDFs include the customer-visible case fields.
+5. Open **Notifications** to inspect delivery history by category, timestamp and read state. The customer sees their own event and marks it read in the existing application. Delivery is in-app. Repeat a saved status change to check that a second event cannot be generated from a stale view.
+6. Open **Complaint analytics** and select a date range. Use an authorized test environment with test records for a populated walkthrough. The live database may display empty states. Analysts can cross-check aggregate counts and should receive an access-denied page at `/complaints` and `/reports`.
+
+The support module reuses existing tables at migration `f3b7c2a91d40`. To regenerate the seven aggregate chart pairs, run `backend\.venv\Scripts\python.exe scripts/export_support_results.py` from the repository root. This opens a read-only PostgreSQL snapshot.

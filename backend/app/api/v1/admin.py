@@ -128,6 +128,9 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "allergens:write",
             "complaints:read",
             "complaints:write",
+            "support_reports:read",
+            "support_analytics:read",
+            "notifications:oversight",
             "reports:read",
             "recommendations:write",
             "ml_models:write",
@@ -153,10 +156,10 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         }
     ),
     AdminRole.COMPLAINT_REVIEWER.value: frozenset(
-        {"dashboard:read", "complaints:read", "complaints:write", "reports:read", "sessions:read", "sessions:revoke"}
+        {"dashboard:read", "complaints:read", "complaints:write", "reports:read", "support_reports:read", "sessions:read", "sessions:revoke"}
     ),
     AdminRole.ANALYST.value: frozenset(
-        {"dashboard:read", "analytics:read", "system:health", "reports:read", "ml_models:read", "sessions:read", "sessions:revoke"}
+        {"dashboard:read", "analytics:read", "support_analytics:read", "system:health", "reports:read", "ml_models:read", "sessions:read", "sessions:revoke"}
     ),
 }
 _PENDING_COMPLAINT_STATUSES = (

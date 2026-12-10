@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.v1.deps import get_current_user
-from app.db.models import HealthProfile, PrivacyConsent, Product, SavedReport, Scan, User
+from app.db.models import HealthProfile, Notification, PrivacyConsent, Product, SavedReport, Scan, User
 from app.db.session import get_db
 from app.schemas.reports import ReportCreateRequest, SavedReportListOut, SavedReportOut
 from app.services.report_pdf import generate_analysis_report_pdf
@@ -227,6 +227,8 @@ def create_report(
         report_payload=report_payload,
     )
     db.add(report)
+    db.add(Notification(user_id=current_user.id, category="report", title="Report available",
+                        body=f"{report.report_code} is ready to view."))
     db.commit()
     db.refresh(report)
     return _to_report_out(report)

@@ -15,7 +15,7 @@ export function readCsrfCookie() {
   return entry ? decodeURIComponent(entry.slice("smartfood_admin_csrf=".length)) : "";
 }
 
-export async function adminApi(path, { token, method = "GET", body, headers: extraHeaders, signal } = {}) {
+export async function adminApi(path, { token, method = "GET", body, headers: extraHeaders, signal, blob } = {}) {
   const headers = new Headers(extraHeaders || {});
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let requestBody = body;
@@ -31,6 +31,7 @@ export async function adminApi(path, { token, method = "GET", body, headers: ext
     credentials: "include",
     cache: "no-store",
   });
+  if (response.ok && blob) return response.blob();
   const data = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data?.detail;

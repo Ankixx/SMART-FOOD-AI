@@ -3,6 +3,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } fr
 import { useAuth } from "./authContext.js";
 
 import GovernancePage from "./Governance.jsx";
+import { SupportList, SupportDetail } from "./Support.jsx";
 
 const ROLE_LABELS = {
   super_admin: "Super administrator",
@@ -144,6 +145,10 @@ const NAVIGATION = [
   { label: "Nutrition corrections", icon: "flask", path: "/nutrition-corrections", permission: "products:read" },
   { label: "Recommendation rules", icon: "settings", path: "/rules", permission: "recommendations:read" },
   { label: "ML models", icon: "chart", path: "/models", permission: "ml_models:read" },
+  { label: "Complaints", icon: "chart", path: "/complaints", permission: "complaints:read" },
+  { label: "Reports", icon: "chart", path: "/reports", permission: "support_reports:read" },
+  { label: "Notifications", icon: "chart", path: "/notifications", permission: "notifications:oversight" },
+  { label: "Complaint analytics", icon: "chart", path: "/analytics", permission: "support_analytics:read" },
   { label: "Evaluation results", icon: "chart", path: "/results", permission: "ml_models:read" },
   { label: "Complaints", icon: "file", pending: "6D" },
   { label: "Reports", icon: "file", pending: "6D" },
@@ -796,6 +801,12 @@ export default function AppRoutes() {
       <Route element={<AdminShell />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="complaints" element={permissions.includes("complaints:read") ? <SupportList key="complaints" mode="complaints" /> : <AccessDeniedPage />} />
+        <Route path="reports" element={permissions.includes("support_reports:read") ? <SupportList key="reports" mode="reports" /> : <AccessDeniedPage />} />
+        <Route path="notifications" element={permissions.includes("notifications:oversight") ? <SupportList key="notifications" mode="notifications" /> : <AccessDeniedPage />} />
+        <Route path="analytics" element={permissions.includes("support_analytics:read") ? <SupportList key="analytics" mode="analytics" /> : <AccessDeniedPage />} />
+        <Route path="complaints/:id" element={permissions.includes("complaints:read") ? <SupportDetail mode="complaints" /> : <AccessDeniedPage />} />
+        <Route path="reports/:id" element={permissions.includes("support_reports:read") ? <SupportDetail mode="reports" /> : <AccessDeniedPage />} />
         <Route path="sessions" element={<SessionsPage />} />
         <Route path="rules" element={permissions.includes("recommendations:read") ? <GovernancePage mode="rules" /> : <AccessDeniedPage />} />
         <Route path="models" element={permissions.includes("ml_models:read") ? <GovernancePage mode="models" /> : <AccessDeniedPage />} />

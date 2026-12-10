@@ -30,3 +30,19 @@ Figures use stored local model evaluations (`v1.0.0`), the cleaned dataset CSV (
 - Measured model confidence: [PNG](ml/confidence.png) | [SVG](ml/confidence.svg)
 - Recorded automated tests: [PNG](testing/automated_tests.png) | [SVG](testing/automated_tests.svg)
 - Model version accuracy: [PNG](ml/version_history.png) | [SVG](ml/version_history.svg)
+
+## Phase 6D support activity
+
+Read-only PostgreSQL snapshot at 2026-12-10T17:42:44+00:00, migration `f3b7c2a91d40`. All dates are UTC.
+The database contains 0 submitted complaints, 0 saved analysis reports and 0 in-app notifications.
+
+Complaint status, category and workload counts exclude drafts. Pending includes submitted, under review and additional information required. Unrecognized categories are grouped under other. Workload counts pending cases by anonymous reviewer rank, with unassigned cases separate.
+Daily submissions and reports use creation time. Resolution trends count audited transitions into Resolved by event date. Mean resolution time measures hours from submission to that event and is unavailable without a timed resolution. Readership uses the current read flag of stored notifications. Empty charts indicate zero recorded activity.
+
+- Complaints by current status [PNG](support/status.png) · [SVG](support/status.svg)
+- Complaints by category [PNG](support/category.png) · [SVG](support/category.svg)
+- Complaints submitted by day [PNG](support/submissions.png) · [SVG](support/submissions.svg)
+- Recorded resolutions by day [PNG](support/resolutions.png) · [SVG](support/resolutions.svg)
+- Saved reports by creation day [PNG](support/reports.png) · [SVG](support/reports.svg)
+- Notification readership [PNG](support/notifications.png) · [SVG](support/notifications.svg)
+- Pending cases by anonymous reviewer [PNG](support/workload.png) · [SVG](support/workload.svg)

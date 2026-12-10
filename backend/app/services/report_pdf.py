@@ -17,6 +17,24 @@ def _p(text: Any, style: ParagraphStyle) -> Paragraph:
     return Paragraph(safe, style)
 
 
+def generate_complaint_pdf(complaint) -> bytes:
+    """Export the internal dossier with customer-visible fields only."""
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, title=complaint.ticket_code)
+    styles = getSampleStyleSheet()
+    story = [_p("Internal complaint " + complaint.ticket_code, styles["Title"])]
+    for label, value in (
+        ("Status", complaint.status.value), ("Created", complaint.created_at.isoformat()),
+        ("Product", complaint.product_name), ("Barcode", complaint.barcode),
+        ("Brand", complaint.brand), ("Category", complaint.category),
+        ("Description", complaint.description), ("Evidence images", len(complaint.evidence_paths or [])),
+        ("Resolution", complaint.resolution_note),
+    ):
+        story.extend([_p(label, styles["Heading3"]), _p(value, styles["BodyText"])])
+    doc.build(story)
+    return buffer.getvalue()
+
+
 def generate_analysis_report_pdf(
     report_payload: dict[str, Any],
     *,

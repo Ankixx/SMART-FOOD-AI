@@ -144,6 +144,11 @@ summary = [
 for c in payload["charts"]:
     folder = "testing" if c["key"] == "automated_tests" else "progress" if c["key"] in progress_keys else "ml"
     summary.append(f"- {c['title']}: [PNG]({folder}/{c['key']}.png) | [SVG]({folder}/{c['key']}.svg)")
-(destination / "RESULTS_SUMMARY.md").write_text("\n".join(summary) + "\n", encoding="utf8")
+summary_path = destination / "RESULTS_SUMMARY.md"
+if summary_path.exists():
+    _, heading, support = summary_path.read_text(encoding="utf8").partition("## Phase 6D support activity")
+    if heading:
+        summary.extend(["", heading + support.rstrip()])
+summary_path.write_text("\n".join(summary) + "\n", encoding="utf8")
 print("Exported", len(payload["charts"]), "PNG/SVG chart pairs")
 print(json.dumps(report))

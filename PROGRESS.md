@@ -1,7 +1,15 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current milestone**  Phase 6C — Recommendation Rules, ML Governance & Evaluation Visualizations Complete (on `integrate/mobile-and-admin`).
+**Current milestone**  Phase 6D — Complaints, reports, in-app notifications and support analytics (on `integrate/mobile-and-admin`).
 **Last Updated:** 2026-12-10
+
+## Phase 6D
+
+The administrator panel now includes complaint search, assignment, evidence review, immutable case history, internal notes, customer responses, resolution, report previews, PDF downloads and aggregate analytics. Reviewers can claim unassigned cases. Analysts have aggregate-only support access. The five existing complaint statuses remain compatible with Flutter, with Resolved and Rejected as terminal outcomes.
+
+Customer submission, review and report creation generate owner-scoped in-app notifications in the same transaction. Row locking and a last-modified check protect concurrent reviews. PostgreSQL at `f3b7c2a91d40` supplies all live counts. The seven new PNG/SVG pairs contain aggregate data only. See [results](docs/results/RESULTS_SUMMARY.md) and the [operator walkthrough](docs/ADMIN_SETUP.md).
+
+Verified on 2026-12-10 with 77 backend tests, 13 administrator frontend tests and 13 Flutter tests passing (103 total). Administrator lint and production build passed. Authenticated browser and physical-device walkthroughs were not run for this checkpoint.
 
 ## Phase 6C — Recommendation Rule & ML Governance (Completed)
 - **Recommendation Rule Governance**: Implemented versioned, immutable rule creation, editing-as-new-version, activation/rollback, deactivation, and audit logging in `backend/app/api/v1/governance.py` and `backend/app/recommendations/rules_config.py`. Baseline allergen aliases, missing-data checks, dietary preferences, and 4 verdict templates are protected against removal. Verified that activating a stricter rule version in governance directly updates `/api/v1/recommendations/evaluate` verdicts.
