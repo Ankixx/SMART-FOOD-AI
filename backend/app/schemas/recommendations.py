@@ -59,6 +59,9 @@ class PersonalizedAlternativesRequest(BaseModel):
 
 class AssistantQuestionRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1000)
+    scan_id: uuid.UUID | None = None
+    family_profile_id: uuid.UUID | None = None
+    use_saved_profile: bool = False
     product_id: uuid.UUID | None = None
     barcode: str | None = Field(default=None, max_length=64)
     product_payload: dict[str, Any] | None = None

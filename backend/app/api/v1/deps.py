@@ -57,6 +57,17 @@ def get_current_user(current_user: User = Depends(get_authenticated_user)) -> Us
     return current_user
 
 
+def get_optional_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Allow anonymous requests only when no authorization header was sent."""
+    if "authorization" not in request.headers:
+        return None
+    return get_current_user(get_authenticated_user(credentials, db))
+
+
 def require_admin_user(
     request: Request,
     current_user: User = Depends(get_authenticated_user),

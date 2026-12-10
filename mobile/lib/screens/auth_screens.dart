@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
 import '../core/app_state.dart';
+import '../widgets/api_server_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   final AppState appState;
@@ -64,7 +65,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Icon(Icons.eco_rounded, size: 40, color: Theme.of(context).colorScheme.primary),
-                    DropdownButton<String>(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'API Server URL',
+                          icon: const Icon(Icons.dns_outlined),
+                          onPressed: () => showApiServerDialog(context, widget.appState),
+                        ),
+                        DropdownButton<String>(
                       value: widget.appState.languageCode,
                       underline: const SizedBox.shrink(),
                       items: const [
@@ -75,6 +84,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       onChanged: (v) {
                         if (v != null) widget.appState.setLanguage(v);
                       },
+                    ),
+                      ],
                     ),
                   ],
                 ),

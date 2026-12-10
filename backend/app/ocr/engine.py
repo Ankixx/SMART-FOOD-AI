@@ -7,12 +7,17 @@ import re
 import shutil
 from typing import Any
 
+import cv2
 import numpy as np
 import pytesseract
 from rapidocr_onnxruntime import RapidOCR
 
 from app.core.config import get_settings
-from app.ocr.preprocessor import build_ocr_candidate_images, preprocess_label_image
+from app.ocr.preprocessor import (
+    build_ocr_candidate_images,
+    preprocess_label_image,
+    unwrap_circular_label,
+)
 
 _FOOD_LABEL_KEYWORDS = (
     "ingredients",
@@ -120,21 +125,72 @@ def score_ocr_candidate(text: str, confidence: float) -> float:
     return round(conf_score + domain_score + length_score + quality_score, 2)
 
 
+def _reconstruct_lines_from_bboxes(result: list[Any]) -> tuple[list[str], list[float]]:
+    """Cluster RapidOCR bounding boxes into horizontal rows and sort left-to-right for table reconstruction."""
+    boxes: list[dict[str, Any]] = []
+    confs: list[float] = []
+    heights: list[float] = []
+
+    for item in result:
+        if len(item) < 3 or not item[1]:
+            continue
+        text = str(item[1]).strip()
+        if not text:
+            continue
+        bbox = item[0]
+        try:
+            conf = float(item[2])
+            confs.append(conf)
+        except (TypeError, ValueError):
+            pass
+
+        if isinstance(bbox, (list, tuple)) and len(bbox) >= 4:
+            xs = [float(pt[0]) for pt in bbox]
+            ys = [float(pt[1]) for pt in bbox]
+            x_left = min(xs)
+            y_top = min(ys)
+            y_bottom = max(ys)
+            y_center = (y_top + y_bottom) / 2.0
+            h = max(4.0, y_bottom - y_top)
+            heights.append(h)
+        else:
+            x_left = 0.0
+            y_center = float(len(boxes) * 20)
+
+        boxes.append({"x_left": x_left, "y_center": y_center, "text": text})
+
+    if not boxes:
+        return [], confs
+
+    median_h = float(np.median(heights)) if heights else 20.0
+    row_tol = max(10.0, median_h * 0.6)
+
+    boxes.sort(key=lambda b: (b["y_center"], b["x_left"]))
+    rows: list[list[dict[str, Any]]] = []
+    for box in boxes:
+        placed = False
+        for row in rows:
+            row_y = sum(b["y_center"] for b in row) / len(row)
+            if abs(box["y_center"] - row_y) <= row_tol:
+                row.append(box)
+                placed = True
+                break
+        if not placed:
+            rows.append([box])
+
+    lines: list[str] = []
+    for row in rows:
+        row.sort(key=lambda b: b["x_left"])
+        lines.append("  ".join(b["text"] for b in row))
+    return lines, confs
+
+
 def _run_rapidocr(image: np.ndarray) -> tuple[str, float, int]:
     engine = _get_rapidocr_engine()
     result, _ = engine(image)
     if not result:
         return "", 0.0, 0
-    lines: list[str] = []
-    confs: list[float] = []
-    for item in result:
-        # item format: [bbox, text, confidence]
-        if len(item) >= 3 and item[1]:
-            lines.append(str(item[1]).strip())
-            try:
-                confs.append(float(item[2]))
-            except (TypeError, ValueError):
-                pass
+    lines, confs = _reconstruct_lines_from_bboxes(result)
     joined = "\n".join(lines)
     mean_conf = float(sum(confs) / len(confs)) if confs else 0.0
     return joined, round(mean_conf, 4), len(lines)
@@ -230,17 +286,71 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
         )
 
     best = max(candidates, key=lambda c: c.evidence_score)
+
+    # Automatic orientation & circular unwrapping fallback when initial orientation has low domain evidence
+    if availability["rapidocr_paddle_ppocrv4"] and best.evidence_score < 22.0:
+        rotations = {
+            "rot90_clahe": cv2.rotate(variants.clahe_enhanced, cv2.ROTATE_90_CLOCKWISE),
+            "rot180_clahe": cv2.rotate(variants.clahe_enhanced, cv2.ROTATE_180),
+            "rot270_clahe": cv2.rotate(variants.clahe_enhanced, cv2.ROTATE_90_COUNTERCLOCKWISE),
+            "circular_unwrap": unwrap_circular_label(variants.clahe_enhanced),
+        }
+        for r_name, r_img in rotations.items():
+            try:
+                text, conf, n_lines = _run_rapidocr(r_img)
+                cand = OCRCandidateResult(
+                    engine="rapidocr_paddle_ppocrv4",
+                    variant=r_name,
+                    text=text,
+                    mean_confidence=conf,
+                    evidence_score=score_ocr_candidate(text, conf),
+                    line_count=n_lines,
+                )
+                candidates.append(cand)
+            except Exception as exc:
+                warnings.append(f"RapidOCR failed on {r_name}: {exc.__class__.__name__}")
+        best = max(candidates, key=lambda c: c.evidence_score)
+
+    # Region-based OCR pass to recover dense table/ingredient/date lines missed on full-frame
+    merged_text = best.text
+    if availability["rapidocr_paddle_ppocrv4"] and variants.region_crops:
+        seen_lines = {ln.strip().lower() for ln in merged_text.splitlines() if ln.strip()}
+        extra_lines: list[str] = []
+        for reg_name, reg_img in variants.region_crops:
+            try:
+                reg_text, reg_conf, reg_n = _run_rapidocr(reg_img)
+                candidates.append(
+                    OCRCandidateResult(
+                        engine="rapidocr_paddle_ppocrv4",
+                        variant=reg_name,
+                        text=reg_text,
+                        mean_confidence=reg_conf,
+                        evidence_score=score_ocr_candidate(reg_text, reg_conf),
+                        line_count=reg_n,
+                    )
+                )
+                if reg_conf >= 0.65:
+                    for ln in reg_text.splitlines():
+                        clean_ln = ln.strip()
+                        if clean_ln and clean_ln.lower() not in seen_lines:
+                            seen_lines.add(clean_ln.lower())
+                            extra_lines.append(clean_ln)
+            except Exception:
+                continue
+        if extra_lines:
+            merged_text = (merged_text + "\n" + "\n".join(extra_lines)).strip()
+
     if best.mean_confidence < 0.65:
         warnings.append(
             f"Low OCR confidence ({best.mean_confidence:.2f}); extracted nutrition and ingredients remain provisional."
         )
-    if not best.text.strip():
+    if not merged_text.strip():
         warnings.append("OCR detected no readable text on label image.")
 
     return HybridOCRResult(
         selected_engine=best.engine,
         selected_variant=best.variant,
-        text=best.text,
+        text=merged_text,
         mean_confidence=best.mean_confidence,
         evidence_score=best.evidence_score,
         engine_availability=availability,
@@ -258,6 +368,8 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
         warnings=warnings,
         preprocessing_meta={
             "deskew_angle_deg": variants.deskew_angle_deg,
+            "perspective_corrected": variants.perspective_corrected,
+            "region_crops_count": len(variants.region_crops),
             "original_shape": list(variants.original_shape),
             "processed_shape": list(variants.processed_shape),
         },

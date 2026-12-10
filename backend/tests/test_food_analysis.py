@@ -159,12 +159,20 @@ def test_analysis_text_endpoint_across_six_food_categories(client, category, pro
     assert data["nutrition"]["completeness_ratio"] > 0.4
     assert data["ml_predictions"]["nova"]["is_official_certification"] is False
     assert data["ml_predictions"]["nutrition_grade"]["is_official_certification"] is False
-    # Trained artifacts exist in backend/ml_artifacts, so predictions must run cleanly
-    assert data["ml_predictions"]["nova"]["status"] == "predicted"
-    assert data["ml_predictions"]["nova"]["nova_class"] in (1, 2, 3, 4)
+    # Trained artifacts exist in backend/ml_artifacts; predictions either succeed or abstain cleanly on low confidence
+    nova_pred = data["ml_predictions"]["nova"]
+    assert nova_pred["status"] in ("predicted", "low_confidence")
+    if nova_pred["status"] == "predicted":
+        assert nova_pred["nova_class"] in (1, 2, 3, 4)
+    else:
+        assert nova_pred["nova_class"] is None
     if data["nutrition"]["basis_detected"] != "per_serving":
-        assert data["ml_predictions"]["nutrition_grade"]["status"] == "predicted"
-        assert data["ml_predictions"]["nutrition_grade"]["grade"] in ("A", "B", "C", "D", "E")
+        grade_pred = data["ml_predictions"]["nutrition_grade"]
+        assert grade_pred["status"] in ("predicted", "low_confidence")
+        if grade_pred["status"] == "predicted":
+            assert grade_pred["grade"] in ("A", "B", "C", "D", "E")
+        else:
+            assert grade_pred["grade"] is None
 
 
 def test_analysis_image_endpoint_and_upload_validation(client):

@@ -165,6 +165,10 @@ def test_customer_access_token_and_lower_roles_are_denied_admin_only_routes(clie
     manager_login = _login(client, manager.email)
     assert manager_login.status_code == 200
     manager_headers = _bearer(manager_login)
+    assistant = "/api/v1/recommendations/assistant"
+    question = {"question": "What information is available?"}
+    assert client.post(assistant, json=question, headers=manager_headers).status_code in (401, 403)
+    assert client.post(assistant, json=question, headers={"Authorization": "Bearer invalid"}).status_code == 401
     assert client.get("/api/v1/admin/audit-logs", headers=manager_headers).status_code == 403
     assert client.get("/api/v1/admin/administrators", headers=manager_headers).status_code == 403
     assert client.get("/api/v1/admin/dashboard/metrics", headers=manager_headers).status_code == 200
@@ -424,7 +428,12 @@ def test_phase6b_product_duplicate_barcode_nutrition_and_archive(client, db_sess
     assert db_session.scalar(select(AuditLog.id).where(AuditLog.action == "product.archived")) is not None
 
 
-def test_phase6b_kb_entries_and_nutrition_correction_review(client, db_session):
+def test_phase6b_kb_entries_and_nutrition_correction_review(client, db_session, tmp_path, monkeypatch):
+    # The admin endpoint also writes a KB file. Isolate that side effect along with SQLite.
+    from app.ml import knowledge_base
+    kb_path = tmp_path / "knowledge_base.json"
+    kb_path.write_bytes(knowledge_base.KB_PATH.read_bytes())
+    monkeypatch.setattr(knowledge_base, "KB_PATH", kb_path)
     clear_admin_rate_limits()
     super_admin = _create_admin(db_session)
     headers = _bearer(_login(client))

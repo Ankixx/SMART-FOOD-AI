@@ -218,7 +218,8 @@ def _sync_kb_overrides(db: Session) -> None:
             for row in allergens
         ],
     }
-    path = Path(__file__).resolve().parents[2] / "data" / "admin_kb_overrides.json"
+    from app.ml.knowledge_base import KB_PATH
+    path = KB_PATH.with_name("admin_kb_overrides.json")
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     try:
         from app.ml.knowledge_base import load_knowledge_base

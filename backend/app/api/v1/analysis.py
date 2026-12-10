@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 
 from app.core.config import get_settings
+from app.core.image_validation import read_limited_upload, validate_uploaded_image
 from app.ml.knowledge_base import load_knowledge_base
 from app.ml.model_registry import load_registry
 from app.ocr.engine import check_ocr_engines
@@ -14,18 +15,6 @@ from app.schemas.analysis import FoodAnalysisResponse, TextAnalysisRequest
 from app.services.food_analyzer import analyze_label_image, analyze_label_text
 
 router = APIRouter(prefix="/analysis", tags=["food-analysis"])
-
-_ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
-
-
-def _validate_image_magic_bytes(data: bytes) -> bool:
-    if data.startswith(b"\xff\xd8\xff"):  # JPEG
-        return True
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):  # PNG
-        return True
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":  # WEBP
-        return True
-    return False
 
 
 @router.post("/label-text", response_model=FoodAnalysisResponse, summary="Analyze label ingredients and nutrition text")
@@ -45,26 +34,12 @@ async def analyze_image_endpoint(
     product_name: str | None = Form(default=None),
 ) -> dict[str, Any]:
     settings = get_settings()
-    if file.content_type and file.content_type.lower() not in _ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file content type '{file.content_type}'. Allowed: JPEG, PNG, WEBP.",
-        )
-
-    raw_bytes = await file.read()
-    max_bytes = settings.max_upload_size_mb * 1024 * 1024
-    if not raw_bytes:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded image file is empty.")
-    if len(raw_bytes) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Image exceeds max allowed size of {settings.max_upload_size_mb} MB.",
-        )
-    if not _validate_image_magic_bytes(raw_bytes):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image file signature. Only genuine JPEG, PNG, and WEBP images are accepted.",
-        )
+    raw_bytes = await read_limited_upload(file)
+    validate_uploaded_image(
+        raw_bytes,
+        file.content_type,
+        max_upload_size_mb=settings.max_upload_size_mb,
+    )
 
     try:
         return analyze_label_image(raw_bytes, product_name=product_name)

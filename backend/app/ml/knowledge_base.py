@@ -54,7 +54,13 @@ def load_knowledge_base() -> dict[str, Any]:
     return kb
 
 
-def extract_ingredient_list(raw_text: str) -> list[str]:
+_NOISE_INGREDIENT_RE = re.compile(
+    r"(?:https?://|www\.|\.(?:com|in|org|net)\b|@|\b\d{8,}\b|fssai|lic\.?\s*no)",
+    re.IGNORECASE,
+)
+
+
+def extract_ingredient_list(raw_text: str, *, require_header: bool = False) -> list[str]:
     """Extract clean ingredient tokens from an OCR or label ingredients block."""
     if not raw_text:
         return []
@@ -64,10 +70,12 @@ def extract_ingredient_list(raw_text: str) -> list[str]:
     match = re.search(r"ingredients?\s*[:\-]\s*(.+)", text, flags=re.IGNORECASE | re.DOTALL)
     if match:
         text = match.group(1)
+    elif require_header:
+        return []
 
-    # Stop before allergen/nutrition/storage footer sections
+    # Stop before allergen/nutrition/storage/regulatory/website footer sections
     stop_match = re.search(
-        r"\b(allergen|may contain|nutrition(?:al)?\s+(?:facts|information)|storage|best before|manufactured by)\b",
+        r"\b(allergen|may contain|nutrition(?:al)?\s+(?:facts|information)|storage|best before|manufactured by|marketed by|packed by|fssai|lic\.?\s*no|net\s*(?:qty|wt|vol)|customer\s+care|mfg\.?|exp\.?)\b|https?://|www\.",
         text,
         flags=re.IGNORECASE,
     )
@@ -93,7 +101,7 @@ def extract_ingredient_list(raw_text: str) -> list[str]:
     tail = "".join(current).strip(" .\n\t")
     if tail:
         tokens.append(re.sub(r"\s+", " ", tail))
-    return [t for t in tokens if len(t) >= 2]
+    return [t for t in tokens if len(t) >= 2 and not _NOISE_INGREDIENT_RE.search(t)]
 
 
 def _normalize_code(raw_code: str) -> str:
@@ -261,11 +269,15 @@ def detect_allergens(text: str) -> tuple[list[dict[str, Any]], list[dict[str, An
     return list(explicit_map.values()), list(precautionary_map.values())
 
 
-def analyze_ingredients_and_allergens(raw_text: str) -> KBAnalysisResult:
+def analyze_ingredients_and_allergens(
+    raw_text: str,
+    *,
+    require_ingredients_header: bool = False,
+) -> KBAnalysisResult:
     """Run full ingredient extraction, KB matching, additive detection, allergen deduplication, and veg screening."""
     kb = load_knowledge_base()
     lower_text = (raw_text or "").lower()
-    extracted_tokens = extract_ingredient_list(raw_text or "")
+    extracted_tokens = extract_ingredient_list(raw_text or "", require_header=require_ingredients_header)
     additives = detect_additives(raw_text or "")
     explicit_allergens, precautionary_allergens = detect_allergens(raw_text or "")
 

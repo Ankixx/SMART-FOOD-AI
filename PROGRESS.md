@@ -1,7 +1,14 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current Phase:** Phase 6 — Milestone 6A Complete → Next: Milestone 6B
-**Last Updated:** 2026-12-09
+**Current milestone**  Mobile and administrator integration on `integrate/mobile-and-admin`, following Phase 6B.
+**Last Updated:** 2026-12-10
+
+## Verified mobile and administrator integration
+
+- The combined backend passed 67 tests in 51.57 seconds, including live Open Food Facts search, with one Starlette deprecation warning.
+- Administrator lint and production build passed. Vitest passed 7 of 7. Flutter passed 13 of 13 tests. Analysis reported 31 informational deprecations, zero errors and zero warnings.
+- The integrated debug APK built at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Android signature verification passed. The native launcher passed startup, duplicate-start, PostgreSQL readiness and shutdown checks.
+- The next verification step is an authorized Android device walkthrough of login, barcode scanning, camera/gallery label upload and connectivity. Authenticated administrator browser review and real-label OCR benchmarking remain pending.
 
 ## Phase 6A — Administrator Panel Foundation
 - Added separate administrator authentication with rotating, revocable sessions, CSRF-protected renewal/logout, lockout handling, role permissions, local CLI provisioning, audit events, and administrator/session management.
@@ -47,13 +54,13 @@
 - **ADB Device Check (`adb devices`)**: No physical device or running emulator attached (real-device smoke test pending).
 
 ## Partially working
-- **Flutter Customer Mobile App (`mobile/`)**: Milestones 5A–5C complete; Milestones 5D–5E (Grocery/Bill Estimate PDF, Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites, Notifications & Account Deletion UI) are next.
+- Customer grocery lists, saved products, history, complaints with evidence, food-analysis PDFs, notifications, and wellness extraction are integrated. End-to-end verification on Android hardware remains pending.
 
 ## Pending
-- **Milestone 5D**: Backend & Flutter Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites.
-- **Milestone 5E**: Full Multilingual screen wiring, Notifications & Preferences, Privacy & Account Deletion UI.
+- **Milestone 5D** still has outstanding purchase-estimate and complaint PDF export workflows.
+- **Milestone 5E** still needs end-to-end verification of language coverage, preferences, and account workflows.
 - **Milestone 5F**: End-to-end integration tests & emulator/device smoke test.
-- **Milestone 6B onward**: Product/catalog tools, complaint review, reporting, operational controls and other planned administrator workflows.
+- **After Phase 6B**, complaint review, reporting and further administrator workflows remain scheduled for a later phase.
 - **Phases 7–10**: Public Website, verified APK release, security/integration suite, and final delivery.
 
 ## Blockers

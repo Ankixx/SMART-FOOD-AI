@@ -471,6 +471,25 @@ def evaluate_purchase_recommendation(
     else:
         verdict = RecommendationVerdict.BUY_CONDITIONAL.value
 
+    label_metadata = prod.get("label_metadata") or fusion_env.get("label_metadata") or {}
+    if label_metadata.get("is_expired") is True:
+        verdict = RecommendationVerdict.AVOID_BUYING.value
+        expiry_str = label_metadata.get("expiry_date") or "unknown date"
+        main_reasons.insert(
+            0,
+            f"EXPIRED PRODUCT: Expiry date ({expiry_str}) has passed. Do not purchase or consume expired food.",
+        )
+    elif label_metadata.get("expiry_date_ambiguous") is True:
+        if verdict in (
+            RecommendationVerdict.BUY_CONDITIONAL.value,
+            RecommendationVerdict.BUY_WITH_CAUTION.value,
+        ):
+            verdict = RecommendationVerdict.VERIFY_BEFORE_BUYING.value
+        main_reasons.insert(
+            0,
+            "Expiry date on the label could not be parsed unambiguously; verify the printed expiry date on the package.",
+        )
+
     # Build customer-friendly main reasons & verification steps
     for item in allergy_concerns:
         main_reasons.append(item["reason"])

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:smartfood_ai/core/app_state.dart';
+import 'package:smartfood_ai/core/copilot_controller.dart';
 import 'package:smartfood_ai/core/l10n.dart';
 import 'package:smartfood_ai/main.dart';
 import 'package:smartfood_ai/screens/ai_assistant_screen.dart';
@@ -36,6 +37,7 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('SmartFood AI'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Create Account'));
     await tester.tap(find.text('Create Account'));
     await tester.pumpAndSettle();
     expect(find.byType(RegisterScreen), findsOneWidget);
@@ -63,26 +65,28 @@ void main() {
         ),
       ),
     );
-    for (final v in verdicts) {
-      expect(find.text(v), findsOneWidget);
-    }
+    expect(find.text('BUY — CONDITIONAL CHOICE'), findsOneWidget);
+    expect(find.text('BUY WITH CAUTION'), findsOneWidget);
+    expect(find.text('AVOID BUYING'), findsOneWidget);
+    expect(find.text('VERIFY BEFORE BUYING'), findsOneWidget);
   });
 
   testWidgets('Milestone 5B Dashboard, HealthProfile, FamilyProfiles & Search render cleanly', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final fakeClient = MockClient((request) async => http.Response('{"products":[]}', 200));
     final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
+    final copilot = CopilotController(appState);
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: HomeDashboardScreen(appState: appState, onNavigateTab: (_) {}),
+          body: HomeDashboardScreen(appState: appState, copilot: copilot, onSwitchTab: (_) {}),
         ),
       ),
     );
     expect(find.text('Quick Actions'), findsOneWidget);
     expect(find.text('AI Assistant'), findsOneWidget);
-    expect(find.text('Compare Foods'), findsOneWidget);
+    expect(find.text('Compare Products'), findsOneWidget);
 
     await tester.pumpWidget(MaterialApp(home: HealthProfileScreen(appState: appState)));
     expect(find.text('Optional Health Profile'), findsOneWidget);
@@ -159,6 +163,7 @@ void main() {
 
     expect(find.text('Choco Cream Biscuit'), findsAtLeastNWidgets(1));
     expect(find.text('AVOID BUYING'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Unavailable'), 260);
     expect(find.text('Unavailable'), findsOneWidget);
     expect(find.text('Assistant'), findsOneWidget);
     expect(find.text('Compare'), findsOneWidget);

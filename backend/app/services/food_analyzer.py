@@ -8,6 +8,7 @@ from app.ml.knowledge_base import analyze_ingredients_and_allergens
 from app.ml.model_registry import predict_nova, predict_nutrition_grade
 from app.ml.nutrition_parser import parse_nutrition_text
 from app.ocr.engine import run_hybrid_ocr
+from app.ocr.label_metadata import extract_label_metadata
 
 
 def _artifacts_dir() -> Path:
@@ -29,7 +30,11 @@ def analyze_label_text(
 ) -> dict[str, Any]:
     """Run deterministic KB/nutrition parsing + ML inference on label text."""
     combined_for_kb = "\n".join(part for part in (ingredients_text, nutrition_text) if part)
-    kb_result = analyze_ingredients_and_allergens(ingredients_text or combined_for_kb)
+    is_ocr = bool(ocr_summary is not None or source.startswith("ocr:"))
+    kb_result = analyze_ingredients_and_allergens(
+        ingredients_text or combined_for_kb,
+        require_ingredients_header=is_ocr,
+    )
 
     nutrition_source_text = nutrition_text or ingredients_text
     nutrition_result = parse_nutrition_text(
@@ -40,8 +45,17 @@ def analyze_label_text(
     )
     nutrition_dict = nutrition_result.to_dict()
 
+    # Never feed unparsed raw OCR text (which may only contain dates, brand names, or nutrition tables)
+    # into the NOVA ingredients classifier when no ingredients list was extracted.
+    if kb_result.ingredients_extracted:
+        nova_input = ", ".join(kb_result.ingredients_extracted)
+    elif ocr_summary is not None or source.startswith("ocr:"):
+        nova_input = ""
+    else:
+        nova_input = ingredients_text
+
     nova_pred = predict_nova(
-        ", ".join(kb_result.ingredients_extracted) or ingredients_text,
+        nova_input,
         artifacts_dir=_artifacts_dir(),
     )
     grade_pred = predict_nutrition_grade(
@@ -54,9 +68,22 @@ def analyze_label_text(
     if ocr_summary and ocr_summary.get("warnings"):
         warnings = list(ocr_summary["warnings"]) + warnings
 
+    label_metadata = extract_label_metadata(combined_for_kb)
+    if label_metadata.get("is_expired") is True:
+        warnings.insert(
+            0,
+            f"EXPIRED PRODUCT WARNING: Expiry date ({label_metadata.get('expiry_date')}) has passed.",
+        )
+    elif label_metadata.get("expiry_date_ambiguous") is True:
+        warnings.insert(
+            0,
+            "Expiry date on the label appears ambiguous; verify the printed date on the physical package.",
+        )
+
     return {
         "product_name": product_name,
         "ocr_summary": ocr_summary,
+        "label_metadata": label_metadata,
         "ingredients_extracted": kb_result.ingredients_extracted,
         "matched_ingredients": kb_result.matched_ingredients,
         "additives_detected": kb_result.additives_detected,

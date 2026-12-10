@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/auth_models.dart';
 import '../models/customer_models.dart';
 import 'api_client.dart';
+import 'config.dart';
 import 'l10n.dart';
 
 abstract class TokenStore {
@@ -38,8 +39,10 @@ class AppState extends ChangeNotifier {
   static const _kAccessKey = 'sf_access_token';
   static const _kRefreshKey = 'sf_refresh_token';
   static const _kDarkModeKey = 'sf_dark_mode';
+  static const _kThemeModeKey = 'sf_theme_mode';
   static const _kLangKey = 'sf_language';
   static const _kOnboardedKey = 'sf_onboarded';
+  static const _kApiBaseUrlKey = 'sf_api_base_url';
 
   final TokenStore _tokenStore;
   late final ApiClient api;
@@ -54,6 +57,7 @@ class AppState extends ChangeNotifier {
   HealthProfileModel? _healthProfile;
   List<FamilyProfileModel> _familyProfiles = const [];
   String? _activeFamilyProfileId; // null means personal profile
+  String? _selectedProfileLabel;
   List<Map<String, dynamic>> _recentScans = const [];
 
   AppState({TokenStore? tokenStore, http.Client? httpClient})
@@ -72,6 +76,32 @@ class AppState extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   String get languageCode => _languageCode;
   AppL10n get l10n => AppL10n(_languageCode);
+  String? get selectedFamilyProfileId => _activeFamilyProfileId;
+  String get selectedProfileLabel => _selectedProfileLabel ?? activeProfileLabel;
+  String get currentApiBaseUrl => AppConfig.effectiveApiBaseUrl;
+
+  Future<void> setApiBaseUrl(String? url) async {
+    final cleaned = url?.trim();
+    final target = cleaned == null || cleaned.isEmpty ? AppConfig.apiBaseUrl : cleaned;
+    if (target != currentApiBaseUrl && (_accessToken != null || _refreshToken != null)) {
+      throw const ApiException(400, 'Sign out before changing the API server.');
+    }
+    AppConfig.setOverrideBaseUrl(cleaned);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    if (cleaned == null || cleaned.isEmpty) {
+      await prefs.remove(_kApiBaseUrlKey);
+    } else {
+      await prefs.setString(_kApiBaseUrlKey, cleaned);
+    }
+  }
+
+  void setSelectedProfile({String? familyProfileId, String? label}) {
+    _activeFamilyProfileId = familyProfileId;
+    _selectedProfileLabel = label;
+    notifyListeners();
+  }
+
   HealthProfileModel? get healthProfile => _healthProfile;
   List<FamilyProfileModel> get familyProfiles => _familyProfiles;
   String? get activeFamilyProfileId => _activeFamilyProfileId;
@@ -89,7 +119,7 @@ class AppState extends ChangeNotifier {
     final fam = activeFamilyProfile;
     if (fam != null) return '${fam.memberName} (${fam.relationshipLabel})';
     if (_healthProfile != null) return _user?.name ?? 'Personal Health Profile';
-    return 'General Consumer';
+    return 'My Health Profile';
   }
 
   Map<String, dynamic>? get activeScreeningProfileMap {
@@ -102,8 +132,18 @@ class AppState extends ChangeNotifier {
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     _hasSeenOnboarding = prefs.getBool(_kOnboardedKey) ?? false;
-    final dark = prefs.getBool(_kDarkModeKey) ?? false;
-    _themeMode = dark ? ThemeMode.dark : ThemeMode.light;
+    AppConfig.setOverrideBaseUrl(prefs.getString(_kApiBaseUrlKey));
+    final savedTheme = prefs.getString(_kThemeModeKey);
+    if (savedTheme == 'dark') {
+      _themeMode = ThemeMode.dark;
+    } else if (savedTheme == 'light') {
+      _themeMode = ThemeMode.light;
+    } else if (savedTheme == 'system') {
+      _themeMode = ThemeMode.system;
+    } else {
+      final dark = prefs.getBool(_kDarkModeKey) ?? false;
+      _themeMode = dark ? ThemeMode.dark : ThemeMode.system;
+    }
     _languageCode = prefs.getString(_kLangKey) ?? 'en';
 
     try {
@@ -192,6 +232,22 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    final name = mode == ThemeMode.dark
+        ? 'dark'
+        : (mode == ThemeMode.light ? 'light' : 'system');
+    await prefs.setString(_kThemeModeKey, name);
+  }
+
+  Future<void> deleteAccount(String password) async {
+    await api.deleteJson('/auth/account', body: {'password': password}, authenticated: true);
+    await _clearSessionTokens();
+    notifyListeners();
   }
 
   Future<void> logout() async {

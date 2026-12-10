@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 10
 
     open_food_facts_base_url: str = "https://world.openfoodfacts.org"
+    open_food_facts_search_url: str = "https://search.openfoodfacts.org/search"
     open_food_facts_user_agent: str = "SmartFoodAI/0.1 (contact@smartfood.local)"
     tesseract_cmd: str = ""
     gemini_api_key: str = ""
@@ -51,6 +52,11 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     ml_models_dir: str = "./ml_artifacts"
     apk_storage_dir: str = "./apk_releases"
+
+    # Minimum probability confidence required before presenting an ML prediction as reliable.
+    # Predictions below this threshold abstain with status="low_confidence".
+    nova_min_confidence: float = 0.50
+    nutrition_grade_min_confidence: float = 0.45
 
     @property
     def cors_origins(self) -> List[str]:

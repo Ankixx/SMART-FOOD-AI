@@ -1,17 +1,20 @@
 """FastAPI endpoints for personalized purchase recommendations, comparison, alternatives, assistant, and rules."""
 
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from typing import Any
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.v1.deps import get_current_user, require_admin_user
+from app.api.v1.deps import get_current_user, get_optional_current_user, require_admin_user
 from app.db.models import (
     FamilyProfile,
     HealthProfile,
+    PrivacyConsent,
     Recommendation,
     RecommendationVerdict,
     Scan,
@@ -209,12 +212,38 @@ def evaluate_with_saved_profile(
 
     nova_info = (rec_result.get("ml_predictions") or {}).get("nova") or {}
     grade_info = (rec_result.get("ml_predictions") or {}).get("nutrition_grade") or {}
+    resolved_name = prod.get("name") or prod.get("product_name") or payload.product_name
+    ocr_summary = prod.get("ocr_summary") or {}
+    if ocr_summary:
+        resolved_scan_type = "ocr_label"
+    elif payload.barcode or prod.get("barcode"):
+        resolved_scan_type = "barcode"
+    elif payload.ingredients_text or payload.nutrition_text:
+        resolved_scan_type = "manual"
+    else:
+        resolved_scan_type = "catalog"
+
+    explicit_allergens = [
+        a.get("name") for a in (prod.get("explicit_allergens") or []) if isinstance(a, dict) and a.get("name")
+    ]
+    additives_codes = [
+        a.get("code") for a in (prod.get("additives_detected") or []) if isinstance(a, dict) and a.get("code")
+    ]
+
     scan = Scan(
         user_id=current_user.id,
         family_profile_id=payload.family_profile_id,
         product_id=uuid.UUID(prod["product_id"]) if prod.get("product_id") else None,
-        scan_type="personalized_evaluation",
-        extracted_payload={"product_name": prod.get("name"), "barcode": prod.get("barcode")},
+        scan_type=resolved_scan_type,
+        ocr_engine_used=ocr_summary.get("selected_engine"),
+        ocr_confidence=ocr_summary.get("mean_confidence"),
+        extracted_payload={
+            "product_name": resolved_name,
+            "barcode": prod.get("barcode"),
+            "source_type": resolved_scan_type,
+            "allergens": explicit_allergens,
+            "additives": additives_codes,
+        },
         nova_class=nova_info.get("nova_class"),
         nova_confidence=nova_info.get("confidence"),
         nutrition_grade=grade_info.get("grade"),
@@ -252,7 +281,7 @@ def get_recommendation_history(
         .options(selectinload(Scan.recommendation))
         .where(Scan.user_id == current_user.id)
         .order_by(Scan.created_at.desc())
-        .limit(50)
+        .limit(100)
     ).all()
     return [
         {
@@ -260,12 +289,101 @@ def get_recommendation_history(
             "product_id": str(s.product_id) if s.product_id else None,
             "family_profile_id": str(s.family_profile_id) if s.family_profile_id else None,
             "product_name": (s.extracted_payload or {}).get("product_name"),
+            "barcode": (s.extracted_payload or {}).get("barcode"),
+            "scan_type": s.scan_type,
+            "source_type": (s.extracted_payload or {}).get("source_type") or s.scan_type,
+            "ocr_engine_used": s.ocr_engine_used,
+            "nova_class": s.nova_class,
+            "nutrition_grade": s.nutrition_grade,
+            "allergens": (s.extracted_payload or {}).get("allergens") or [],
+            "additives": (s.extracted_payload or {}).get("additives") or [],
             "verdict": s.recommendation.verdict.value if s.recommendation else None,
             "explanation": s.recommendation.explanation if s.recommendation else None,
+            "main_concerns": s.recommendation.main_concerns if s.recommendation else [],
             "created_at": s.created_at.isoformat(),
         }
         for s in scans
     ]
+
+
+@router.delete("/history/{scan_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete an owned scan record")
+def delete_recommendation_history_item(
+    scan_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    scan = db.scalar(select(Scan).where(Scan.id == scan_id))
+    if scan is None:
+        raise HTTPException(status_code=404, detail="Scan record not found.")
+    if scan.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied to another user's scan record.")
+    db.delete(scan)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/insights", summary="Compute real scan & recommendation insights from database records")
+def get_recommendation_insights(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    scans = db.scalars(
+        select(Scan)
+        .options(selectinload(Scan.recommendation))
+        .where(Scan.user_id == current_user.id)
+        .order_by(Scan.created_at.desc())
+    ).all()
+
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
+    month_ago = now - timedelta(days=30)
+
+    suitable_count = 0
+    caution_count = 0
+    verify_count = 0
+    avoid_count = 0
+    weekly_scans = 0
+    monthly_scans = 0
+    additive_counter: Counter[str] = Counter()
+    allergen_counter: Counter[str] = Counter()
+
+    for s in scans:
+        created = s.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if created >= week_ago:
+            weekly_scans += 1
+        if created >= month_ago:
+            monthly_scans += 1
+
+        if s.recommendation is not None:
+            v = s.recommendation.verdict
+            if v == RecommendationVerdict.BUY_CONDITIONAL:
+                suitable_count += 1
+            elif v == RecommendationVerdict.BUY_WITH_CAUTION:
+                caution_count += 1
+            elif v == RecommendationVerdict.VERIFY_BEFORE_BUYING:
+                verify_count += 1
+            elif v == RecommendationVerdict.AVOID_BUYING:
+                avoid_count += 1
+
+        payload = s.extracted_payload or {}
+        for add in payload.get("additives") or []:
+            additive_counter[str(add)] += 1
+        for alg in payload.get("allergens") or []:
+            allergen_counter[str(alg)] += 1
+
+    return {
+        "total_scans": len(scans),
+        "suitable_count": suitable_count,
+        "caution_count": caution_count,
+        "verify_count": verify_count,
+        "avoid_count": avoid_count,
+        "weekly_scans": weekly_scans,
+        "monthly_scans": monthly_scans,
+        "top_flagged_additives": [{"name": k, "count": v} for k, v in additive_counter.most_common(5)],
+        "top_allergens": [{"name": k, "count": v} for k, v in allergen_counter.most_common(5)],
+    }
 
 
 @router.get("/history/{scan_id}", summary="Retrieve one personalized recommendation record owned by the authenticated customer")
@@ -335,17 +453,68 @@ def personalized_alternatives_endpoint(
 @router.post("/assistant", summary="Ask the grounded local-first AI food assistant about a product or ingredient")
 def assistant_endpoint(
     payload: AssistantQuestionRequest,
+    current_user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    profile_dict = payload.profile.model_dump() if payload.profile else None
-    prod = None
-    if any((payload.product_id, payload.barcode, payload.product_payload)):
+    prod: dict[str, Any] | None = None
+    if payload.scan_id is not None:
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Authentication required to reference a saved scan.")
+        scan = db.scalar(select(Scan).options(selectinload(Scan.recommendation)).where(Scan.id == payload.scan_id))
+        if scan is None:
+            raise HTTPException(status_code=404, detail="Scan record not found.")
+        if scan.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Access denied to another user's scan.")
+        prod = dict(scan.extracted_payload or {})
+        if scan.product_id:
+            prod["product_id"] = str(scan.product_id)
+        if scan.recommendation:
+            prod["verdict"] = scan.recommendation.verdict.value
+            prod["explanation"] = scan.recommendation.explanation
+    elif any((payload.product_id, payload.barcode, payload.product_payload)):
         prod = _resolve_product_payload(
             db=db,
             product_id=payload.product_id,
             barcode=payload.barcode,
             product_payload=payload.product_payload,
         )
+
+    profile_dict = payload.profile.model_dump() if payload.profile else None
+    if profile_dict is None and payload.family_profile_id is not None:
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Authentication required to reference a family profile.")
+        fam = db.scalar(select(FamilyProfile).where(FamilyProfile.id == payload.family_profile_id))
+        if fam is None:
+            raise HTTPException(status_code=404, detail="Family profile not found.")
+        if fam.owner_user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Access denied to another user's family profile.")
+        profile_dict = {
+            "profile_label": f"{fam.member_name} ({fam.relationship_label})",
+            "age": fam.age,
+            "conditions": fam.conditions,
+            "allergies": fam.allergies,
+            "dietary_preferences": fam.dietary_preferences,
+            "health_goals": fam.health_goals,
+        }
+    elif profile_dict is None and payload.use_saved_profile and current_user is not None:
+        consent = db.scalar(
+            select(PrivacyConsent).where(
+                PrivacyConsent.user_id == current_user.id,
+                PrivacyConsent.consent_type == "health_profile",
+                PrivacyConsent.granted.is_(True),
+            )
+        )
+        if consent is not None:
+            hp = db.scalar(select(HealthProfile).where(HealthProfile.user_id == current_user.id))
+            if hp is not None:
+                profile_dict = {
+                    "profile_label": current_user.name,
+                    "age": hp.age,
+                    "conditions": hp.conditions,
+                    "allergies": hp.allergies,
+                    "dietary_preferences": hp.dietary_preferences,
+                    "health_goals": hp.health_goals,
+                }
 
     comparison_res = None
     if len(payload.comparison_inline_products) >= 2:

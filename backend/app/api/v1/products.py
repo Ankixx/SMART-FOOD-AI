@@ -8,9 +8,11 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.image_validation import read_limited_upload, validate_uploaded_image
 from app.db.session import get_db
 from app.ml.nutrition_parser import parse_nutrition_text
 from app.ocr.engine import run_hybrid_ocr
+from app.ocr.label_metadata import extract_label_metadata
 from app.schemas.products import (
     CorrectionCreateRequest,
     CorrectionResponse,
@@ -36,16 +38,6 @@ from app.services.product_intelligence import (
 )
 
 router = APIRouter(prefix="/products", tags=["product-intelligence"])
-
-_ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
-
-
-def _is_valid_image_bytes(data: bytes) -> bool:
-    return (
-        data.startswith(b"\xff\xd8\xff")
-        or data.startswith(b"\x89PNG\r\n\x1a\n")
-        or (len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
-    )
 
 
 def _build_ocr_record(
@@ -238,15 +230,14 @@ async def fuse_image_endpoint(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     settings = get_settings()
-    if file.content_type and file.content_type.lower() not in _ALLOWED_IMAGE_TYPES:
-        raise HTTPException(status_code=400, detail="Unsupported image content type. Allowed: JPEG, PNG, WEBP.")
-    raw_bytes = await file.read()
-    if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
-    if len(raw_bytes) > settings.max_upload_size_mb * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Uploaded image exceeds max allowed size.")
-    if not _is_valid_image_bytes(raw_bytes):
-        raise HTTPException(status_code=400, detail="Invalid image signature.")
+    raw_bytes = await read_limited_upload(file)
+    detected_mime, _ = validate_uploaded_image(
+        raw_bytes,
+        file.content_type,
+        max_upload_size_mb=settings.max_upload_size_mb,
+        empty_detail="Uploaded image is empty.",
+        too_large_detail="Uploaded image exceeds max allowed size.",
+    )
 
     barcode_record: dict[str, Any] | None = None
     extra_warnings: list[str] = []
@@ -271,7 +262,7 @@ async def fuse_image_endpoint(
 
     vision_meta = extract_label_with_gemini_vision(
         raw_bytes,
-        mime_type=file.content_type or "image/jpeg",
+        mime_type=detected_mime,
         user_consent=vision_consent,
     )
     vision_record = None
@@ -308,6 +299,13 @@ async def fuse_image_endpoint(
         "mean_confidence": ocr_res.mean_confidence,
         "raw_text": ocr_res.text,
     }
+    label_meta = extract_label_metadata(ocr_res.text)
+    fused["label_metadata"] = label_meta
+    if label_meta.get("is_expired") is True:
+        fused["warnings"].insert(
+            0,
+            f"EXPIRED PRODUCT WARNING: Expiry date ({label_meta.get('expiry_date')}) has passed.",
+        )
     fused["gemini_vision"] = {
         "used": vision_meta["used"],
         "status": vision_meta["status"],

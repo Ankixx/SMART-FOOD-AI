@@ -1,6 +1,7 @@
 """Open Food Facts API client, structured extraction, DB caching, and retry/rate-limit handling."""
 
 from datetime import datetime, timedelta, timezone
+import json
 import re
 import time
 from typing import Any
@@ -589,17 +590,32 @@ def search_products(
             "fields": "code,product_name,brands,generic_name,quantity,serving_size,serving_quantity,packaging,categories_tags,ingredients_text,additives_tags,allergens_tags,traces_tags,nova_group,nutriscore_grade,nutriments,nutrition_data_per,image_url,image_front_url,image_ingredients_url,image_nutrition_url",
         }
         if query:
-            params["search_terms"] = query.strip()
-        if brand:
-            params["brands_tags"] = brand.strip().lower().replace(" ", "-")
-        if category:
-            cat_slug = category.strip().lower().replace(" ", "-")
-            params["categories_tags"] = cat_slug if ":" in cat_slug else f"en:{cat_slug}"
+            # Search-a-licious handles full text. Quote user text as a literal phrase.
+            def quoted(term: str) -> str:
+                return json.dumps(term.strip(), ensure_ascii=False)
 
-        url = f"{settings.open_food_facts_base_url.rstrip('/')}/api/v2/search"
+            terms = [quoted(query)]
+            if brand:
+                terms.append("brands:" + quoted(brand))
+            if category:
+                slug = category.strip().lower().replace(" ", "-")
+                terms.append("categories_tags:" + quoted(slug if ":" in slug else f"en:{slug}"))
+            params["q"] = " ".join(terms)
+            url = settings.open_food_facts_search_url
+            result_key = "hits"
+        else:
+            if brand:
+                params["brands_tags"] = brand.strip().lower().replace(" ", "-")
+            if category:
+                slug = category.strip().lower().replace(" ", "-")
+                params["categories_tags"] = slug if ":" in slug else f"en:{slug}"
+            url = f"{settings.open_food_facts_base_url.rstrip('/')}/api/v2/search"
+            result_key = "products"
         try:
             payload = _request_with_retry(url, params=params, max_attempts=2, timeout_s=10.0)
-            for prod in payload.get("products") or []:
+            for prod in payload.get(result_key) or []:
+                if isinstance(prod.get("brands"), list):
+                    prod = {**prod, "brands": ", ".join(prod["brands"])}
                 code = str(prod.get("code") or "").strip()
                 if not prod.get("product_name"):
                     continue

@@ -84,3 +84,23 @@ Settings now resolve the backend environment file from the module location. The 
 - Tracked against [REQUIREMENTS_TRACEABILITY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SMART-FOOD-AI/docs/REQUIREMENTS_TRACEABILITY.md) (REQ-01 through REQ-34).
 - Continue the planned administrator complaint review, reporting, rules, ML operations, release and website governance workflows.
 - Milestone 5D remains pending separately: Grocery Lists + INR Bill Estimate PDF (`ReportLab`), Food Analysis PDF Reports, Complaint Builder/PDF Export/Tracker, History & Favorites.
+
+## Mobile and administrator integration on 2026-12-09
+
+Project 1 supplied the Phase 6B base at `10e9a54`. The integration applies the selected changes between `7b7eea0` and the teammate's `ed15b66` as a three-way patch. The pre-integration working tree and stash were clean. The verified bundle in `backups/integration-pre-20261209-222435/` contains the base history. The directory also holds local copies of the backend configuration and ML artifacts. Keep that directory private.
+
+- The combined application registers the new customer routers alongside the admin router. Optional authentication on the food assistant uses the existing customer-role check. Existing admin middleware, CORS, CSRF, role permissions, migration files and the PostgreSQL setup script were retained.
+- Uploaded images have a bounded read and a MIME/signature check. Consented PDF reports use the pinned pypdf dependency. Lab measurements without printed units keep a null unit.
+- The original backend failure was the live biscuit search. Barcode lookup succeeded. The previous v2 endpoint only supports structured filtering and the legacy text-search endpoint returned HTTP 503. Full-text requests now use Search-a-licious. Tag-only requests retain the v2 endpoint. The focused live regression passed.
+- Flutter 3.50.2 and Dart 3.14.2 resolved the lockfile from the local cache. The old generated test assets were archived and their replacements passed repeated test runs. The fixes restore the first-run onboarding route, use the four registered verdict labels and allow long badges to wrap.
+- Both v1.0.0 models loaded from Project 1 and produced predictions on synthetic smoke inputs. NOVA returned group 4 with probability 0.8176. Nutrition returned grade E with probability 0.8000. These observations verify inference.
+- Read-only PostgreSQL queries confirmed connectivity, revision `f3b7c2a91d40` at the Alembic head, and an active Super Admin. The backend regression fixtures use isolated SQLite databases. The admin knowledge-base test now writes its override in a temporary directory.
+- The Windows wrappers use the existing native virtual environment and PostgreSQL instance. A smoke test on loopback port 18273 verified start, repeat start, database readiness, admin and customer OpenAPI routes, shutdown, and port release. The helpers use a PID, executable path and process start time to identify the owned backend.
+- From PowerShell at the repository root, run `.\START-SMARTFOOD.bat` to start the API, `.\RUN-MOBILE.bat` with an authorized Android device for USB debugging, and `.\STOP-SMARTFOOD.bat` to end the managed backend. The runner sets up ADB reverse on port 8000. ADB reported zero authorized devices during integration.
+
+### Checkpoint verification on 2026-12-10
+
+- Combined pytest passed 67 tests in 51.57 seconds with one Starlette warning. Admin lint, 7 Vitest tests and the Vite production build passed. Flutter analysis had 31 informational deprecations and zero errors or warnings. All 13 Flutter tests passed.
+- The debug build used the USB reverse endpoint on port 8000. Android apksigner verified the resulting 199,015,044-byte APK. SHA-256 was `673B2EB424B86E977C4746EE149FC1941FD76F7EFD47EC894155D9918F8C3917`. Gradle reported future Kotlin plugin compatibility warnings for mobile_scanner and share_plus.
+- All seven ML artifact files and backend configuration matched the backup. Stored accuracy and macro F1 were 86.31% and 84.10% for NOVA, and 80.90% and 80.82% for nutrition. Runtime confidence thresholds were 0.50 and 0.45 respectively.
+- Windows startup detected the active adapter IPv4 address. The default loopback binding passed the repeat-start and shutdown smoke test. An explicit `-BindAddress` accepts an assigned adapter IPv4 address for LAN testing. Physical phone connectivity, real-label accuracy and an authenticated browser walkthrough await review.

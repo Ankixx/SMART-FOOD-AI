@@ -109,17 +109,21 @@ def _load_cached_model(model_name: str, artifacts_dir: Path | None = None) -> tu
     return _MODEL_CACHE[key], entry
 
 
-def predict_nova(ingredients_text: str, artifacts_dir: Path | None = None) -> dict[str, Any]:
+def predict_nova(
+    ingredients_text: str,
+    artifacts_dir: Path | None = None,
+    min_confidence: float | None = None,
+) -> dict[str, Any]:
     """Predict NOVA food processing group (1-4) from ingredients text."""
     clean = (ingredients_text or "").strip().lower()
     if len(clean) < 6:
         return {
-            "status": "unavailable",
+            "status": "insufficient_data",
             "nova_class": None,
             "confidence": None,
             "model_version": None,
             "is_official_certification": False,
-            "note": "Insufficient ingredients text for NOVA ML prediction.",
+            "note": "No ingredients list was extracted; NOVA classification requires actual ingredients.",
         }
     model, entry = _load_cached_model("nova_tfidf_logreg", artifacts_dir)
     if model is None or entry is None:
@@ -134,10 +138,30 @@ def predict_nova(ingredients_text: str, artifacts_dir: Path | None = None) -> di
     probs = model.predict_proba([clean])[0]
     classes = list(model.classes_)
     best_idx = int(np.argmax(probs))
+    best_conf = round(float(probs[best_idx]), 4)
+    threshold = min_confidence if min_confidence is not None else get_settings().nova_min_confidence
+
+    if best_conf < threshold:
+        return {
+            "status": "low_confidence",
+            "nova_class": None,
+            "raw_predicted_class": int(classes[best_idx]),
+            "confidence": best_conf,
+            "min_confidence": threshold,
+            "probabilities": {str(int(c)): round(float(p), 4) for c, p in zip(classes, probs)},
+            "model_version": entry["version_tag"],
+            "is_official_certification": False,
+            "note": (
+                f"NOVA prediction abstained: ML confidence ({best_conf:.0%}) is below "
+                f"the {threshold:.0%} reliability threshold."
+            ),
+        }
+
     return {
         "status": "predicted",
         "nova_class": int(classes[best_idx]),
-        "confidence": round(float(probs[best_idx]), 4),
+        "confidence": best_conf,
+        "min_confidence": threshold,
         "probabilities": {str(int(c)): round(float(p), 4) for c, p in zip(classes, probs)},
         "model_version": entry["version_tag"],
         "is_official_certification": False,
@@ -149,6 +173,7 @@ def predict_nutrition_grade(
     nutrients: dict[str, dict[str, Any]],
     basis: str = "per_100g",
     artifacts_dir: Path | None = None,
+    min_confidence: float | None = None,
 ) -> dict[str, Any]:
     """Predict nutritional quality grade (A-E) from validated per-100g/100ml nutrients."""
     if basis == "per_serving":
@@ -203,10 +228,30 @@ def predict_nutrition_grade(
     probs = model.predict_proba(X)[0]
     classes = list(model.classes_)
     best_idx = int(np.argmax(probs))
+    best_conf = round(float(probs[best_idx]), 4)
+    threshold = min_confidence if min_confidence is not None else get_settings().nutrition_grade_min_confidence
+
+    if best_conf < threshold:
+        return {
+            "status": "low_confidence",
+            "grade": None,
+            "raw_predicted_grade": str(classes[best_idx]),
+            "confidence": best_conf,
+            "min_confidence": threshold,
+            "probabilities": {str(c): round(float(p), 4) for c, p in zip(classes, probs)},
+            "model_version": entry["version_tag"],
+            "is_official_certification": False,
+            "note": (
+                f"Nutrition grade abstained: ML confidence ({best_conf:.0%}) is below "
+                f"the {threshold:.0%} reliability threshold."
+            ),
+        }
+
     return {
         "status": "predicted",
         "grade": str(classes[best_idx]),
-        "confidence": round(float(probs[best_idx]), 4),
+        "confidence": best_conf,
+        "min_confidence": threshold,
         "probabilities": {str(c): round(float(p), 4) for c, p in zip(classes, probs)},
         "model_version": entry["version_tag"],
         "is_official_certification": False,

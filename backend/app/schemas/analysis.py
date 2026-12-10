@@ -16,6 +16,7 @@ class NutrientItemSchema(BaseModel):
 
 class NutritionAnalysisSchema(BaseModel):
     basis_detected: str
+    equivalent_basis: str | None = None
     serving_size_g: float | None = None
     completeness_ratio: float
     warnings: list[str] = Field(default_factory=list)
@@ -52,6 +53,7 @@ class TextAnalysisRequest(BaseModel):
 class FoodAnalysisResponse(BaseModel):
     product_name: str | None = None
     ocr_summary: dict[str, Any] | None = None
+    label_metadata: dict[str, Any] = Field(default_factory=dict)
     ingredients_extracted: list[str]
     matched_ingredients: list[dict[str, Any]]
     additives_detected: list[AdditiveItemSchema]

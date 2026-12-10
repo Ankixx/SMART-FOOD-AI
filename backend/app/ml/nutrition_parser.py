@@ -8,11 +8,11 @@ CORE_NUTRIENT_SPECS: dict[str, tuple[str, list[str]]] = {
     "energy_kcal": ("kcal", [r"energy(?:\s*\(kcal\))?", r"calories"]),
     "protein_g": ("g", [r"proteins?"]),
     "carbs_g": ("g", [r"total\s+carbohydrates?", r"carbohydrates?", r"carbs"]),
-    "total_sugars_g": ("g", [r"total\s+sugars?", r"of\s+which\s+sugars?", r"sugars?"]),
-    "added_sugars_g": ("g", [r"added\s+sugars?", r"of\s+which\s+added\s+sugars?"]),
-    "total_fat_g": ("g", [r"total\s+fat", r"fats?"]),
+    "added_sugars_g": ("g", [r"of\s+which\s+added\s+sugars?", r"added\s+sugars?"]),
+    "total_sugars_g": ("g", [r"total\s+sugars?", r"of\s+which\s+sugars?", r"(?<!added\s)sugars?"]),
     "saturated_fat_g": ("g", [r"saturated\s+fat(?:ty\s+acids)?", r"saturates"]),
     "trans_fat_g": ("g", [r"trans\s+fat(?:ty\s+acids)?"]),
+    "total_fat_g": ("g", [r"total\s+fat", r"(?<!saturated\s)(?<!trans\s)fats?"]),
     "fibre_g": ("g", [r"dietary\s+fib(?:re|er)", r"fib(?:re|er)"]),
     "cholesterol_mg": ("mg", [r"cholesterol"]),
     "sodium_mg": ("mg", [r"sodium"]),
@@ -51,6 +51,7 @@ class NutrientMeasurement:
 class NutritionParseResult:
     basis_detected: str
     serving_size_g: float | None
+    equivalent_basis: str | None = None
     nutrients: dict[str, NutrientMeasurement] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     completeness_ratio: float = 0.0
@@ -58,6 +59,7 @@ class NutritionParseResult:
     def to_dict(self) -> dict[str, Any]:
         return {
             "basis_detected": self.basis_detected,
+            "equivalent_basis": self.equivalent_basis,
             "serving_size_g": self.serving_size_g,
             "completeness_ratio": self.completeness_ratio,
             "warnings": self.warnings,
@@ -76,7 +78,7 @@ class NutritionParseResult:
         }
 
 
-def _detect_basis_and_serving(text: str) -> tuple[str, float | None]:
+def _detect_basis_and_serving(text: str) -> tuple[str, float | None, str | None]:
     lower = text.lower()
     serving_g: float | None = None
     serving_match = re.search(
@@ -85,13 +87,24 @@ def _detect_basis_and_serving(text: str) -> tuple[str, float | None]:
     if serving_match:
         serving_g = float(serving_match.group(1))
 
-    if re.search(r"per\s*100\s*ml\b", lower):
-        return "per_100ml", serving_g
-    if re.search(r"per\s*100\s*g\b", lower):
-        return "per_100g", serving_g
+    # Dual equivalent volume/mass basis e.g. "100 ml / 53 g" or "per 100 ml (53 g)"
+    dual_match = re.search(
+        r"(?:per\s*)?100\s*(ml|g)\s*(?:/|\(|approx\.?)\s*(\d+(?:\.\d+)?)\s*(g|ml)\)?",
+        lower,
+    )
+    if dual_match:
+        u1, v2, u2 = dual_match.group(1), dual_match.group(2), dual_match.group(3)
+        basis = "per_100ml" if u1 == "ml" else "per_100g"
+        eq_basis = f"100 {u1} / {v2} {u2}"
+        return basis, serving_g, eq_basis
+
+    if re.search(r"(?:per\s*)?100\s*ml\b", lower):
+        return "per_100ml", serving_g, None
+    if re.search(r"(?:per\s*)?100\s*g\b", lower):
+        return "per_100g", serving_g, None
     if re.search(r"per\s+serving\b", lower):
-        return "per_serving", serving_g
-    return "per_100g", serving_g
+        return "per_serving", serving_g, None
+    return "per_100g", serving_g, None
 
 
 def _normalize_value(
@@ -211,47 +224,96 @@ def parse_nutrition_text(
 ) -> NutritionParseResult:
     """Parse structured nutrition values from label text without ever inventing missing nutrients."""
     text = raw_text or ""
-    basis, serving_g = _detect_basis_and_serving(text)
+    basis, serving_g, eq_basis = _detect_basis_and_serving(text)
     warnings: list[str] = []
 
-    if not re.search(r"per\s*(?:100\s*g|100\s*ml|serving)", text, flags=re.IGNORECASE):
+    if not re.search(r"(?:per\s*)?(?:100\s*g|100\s*ml|per\s+serving)", text, flags=re.IGNORECASE):
         warnings.append("Nutrition basis not explicitly stated on label text; assumed per_100g provisionally.")
 
+    # Strip basis-header phrases AFTER basis detection so "100 ml" / "53 g" are never
+    # mistakenly matched as nutrient values (e.g., Energy 100 kcal or Fat 100 g).
+    cleaned_text = re.sub(
+        r"(?:per\s*)?100\s*(?:ml|g)\s*(?:/\s*\d+(?:\.\d+)?\s*(?:g|ml))?",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    cleaned_text = re.sub(
+        r"serving\s+size\s*[:\-]?\s*\d+(?:\.\d+)?\s*(?:g|ml)\b",
+        " ",
+        cleaned_text,
+        flags=re.IGNORECASE,
+    )
+
+    # Determine physical mass ceiling for per-100g / equivalent-mass sanity checks
+    max_mass_g = 100.0
+    if eq_basis:
+        m_eq = re.search(r"/\s*(\d+(?:\.\d+)?)\s*g\b", eq_basis, flags=re.IGNORECASE)
+        if m_eq:
+            max_mass_g = float(m_eq.group(1))
+
     nutrients: dict[str, NutrientMeasurement] = {}
+    used_value_spans: list[tuple[int, int]] = []
+
+    def _span_overlaps(span: tuple[int, int]) -> bool:
+        return any(not (span[1] <= s0 or span[0] >= s1) for s0, s1 in used_value_spans)
 
     for key, (expected_unit, label_patterns) in CORE_NUTRIENT_SPECS.items():
         found: NutrientMeasurement | None = None
         for label_pat in label_patterns:
-            # Handle lines like "Energy 485 kcal" or "Total Sugars: 28.5 g" or "Sodium 320mg" or "Energy 2020 kJ / 483 kcal"
+            # Require explicit compatible units and same-line proximity; never reuse an OCR numeric token
+            # already claimed by another nutrient.
             if key == "energy_kcal":
-                kcal_match = re.search(
-                    rf"\b(?:{label_pat})\b[^\n\d]{{0,25}}(?:\d+(?:[.,]\d+)?\s*kJ\s*/\s*)?(\d+(?:[.,]\d+)?)\s*(kcal|kj)?",
-                    text,
+                for kcal_match in re.finditer(
+                    rf"\b(?:{label_pat})\b[^\n\d]{{0,25}}(?:\d+(?:[.,]\d+)?\s*kJ\s*/\s*)?(\d+(?:[.,]\d+)?)\s*(kcal|kj)\b",
+                    cleaned_text,
                     flags=re.IGNORECASE,
-                )
-                if kcal_match:
+                ):
+                    val_span = (kcal_match.start(1), kcal_match.end(2))
+                    if _span_overlaps(val_span):
+                        continue
                     num = float(kcal_match.group(1).replace(",", "."))
-                    unit = kcal_match.group(2) or "kcal"
+                    unit = kcal_match.group(2)
+                    used_value_spans.append(val_span)
                     found = _normalize_value(
                         key, num, unit, expected_unit, basis, default_status, source, confidence
                     )
                     break
+                if found is not None:
+                    break
             else:
-                match = re.search(
-                    rf"\b(?:{label_pat})\b[^\n\d]{{0,20}}([<>]?\s*\d+(?:[.,]\d+)?)\s*(mg|g|kg|mcg|%)?",
-                    text,
+                for match in re.finditer(
+                    rf"\b(?:{label_pat})\b[^\n\d]{{0,22}}([<>]?\s*\d+(?:[.,]\d+)?)\s*(mg|g|kg|mcg)\b",
+                    cleaned_text,
                     flags=re.IGNORECASE,
-                )
-                if match:
+                ):
+                    val_span = (match.start(1), match.end(2))
+                    if _span_overlaps(val_span):
+                        continue
                     raw_num_str = match.group(1).lstrip("<> ").replace(",", ".")
                     num = float(raw_num_str)
-                    unit = match.group(2) or expected_unit
-                    # Skip bare %DV matches when unit is %
-                    if unit == "%":
-                        continue
-                    found = _normalize_value(
+                    unit = match.group(2)
+                    candidate = _normalize_value(
                         key, num, unit, expected_unit, basis, default_status, source, confidence
                     )
+                    if candidate.value is not None and expected_unit == "g" and candidate.value > max_mass_g + 0.5:
+                        candidate = NutrientMeasurement(
+                            key=key,
+                            value=None,
+                            unit=expected_unit,
+                            basis=basis,
+                            status="unavailable",
+                            source=source,
+                            confidence=confidence,
+                            warning=(
+                                f"Rejected implausible OCR value {candidate.value}g "
+                                f"(exceeds reference mass {max_mass_g}g)."
+                            ),
+                        )
+                    used_value_spans.append(val_span)
+                    found = candidate
+                    break
+                if found is not None:
                     break
 
         if found is None:
@@ -315,6 +377,7 @@ def parse_nutrition_text(
 
     return NutritionParseResult(
         basis_detected=basis,
+        equivalent_basis=eq_basis,
         serving_size_g=serving_g,
         nutrients=nutrients,
         warnings=warnings,
