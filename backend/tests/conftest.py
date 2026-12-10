@@ -20,7 +20,7 @@ from app.main import create_app  # noqa: E402
 
 
 @pytest.fixture()
-def db_session(tmp_path) -> Generator[Session, None, None]:
+def db_session(tmp_path, monkeypatch) -> Generator[Session, None, None]:
     db_path = tmp_path / "test_smartfood.db"
     engine = create_engine(
         f"sqlite+pysqlite:///{db_path}",
@@ -28,6 +28,7 @@ def db_session(tmp_path) -> Generator[Session, None, None]:
     )
     Base.metadata.create_all(bind=engine)
     TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    monkeypatch.setattr("app.db.session.SessionLocal", TestingSessionLocal)
     session = TestingSessionLocal()
     try:
         yield session

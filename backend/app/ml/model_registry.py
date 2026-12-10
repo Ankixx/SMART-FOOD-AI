@@ -96,7 +96,12 @@ def get_active_model_entry(model_name: str, artifacts_dir: Path | None = None) -
 
 def _load_cached_model(model_name: str, artifacts_dir: Path | None = None) -> tuple[Any | None, dict[str, Any] | None]:
     entry = get_active_model_entry(model_name, artifacts_dir)
-    if entry is None:
+    if artifacts_dir is None:
+        from app.ml.governance import runtime_entry
+        configured = runtime_entry(model_name)
+        if configured is not None:
+            entry = configured
+    if entry is None or entry.get("unavailable"):
         return None, None
     key = (model_name, entry["version_tag"])
     if key not in _MODEL_CACHE:
@@ -139,7 +144,7 @@ def predict_nova(
     classes = list(model.classes_)
     best_idx = int(np.argmax(probs))
     best_conf = round(float(probs[best_idx]), 4)
-    threshold = min_confidence if min_confidence is not None else get_settings().nova_min_confidence
+    threshold = min_confidence if min_confidence is not None else entry.get("confidence_threshold", get_settings().nova_min_confidence)
 
     if best_conf < threshold:
         return {
@@ -229,7 +234,7 @@ def predict_nutrition_grade(
     classes = list(model.classes_)
     best_idx = int(np.argmax(probs))
     best_conf = round(float(probs[best_idx]), 4)
-    threshold = min_confidence if min_confidence is not None else get_settings().nutrition_grade_min_confidence
+    threshold = min_confidence if min_confidence is not None else entry.get("confidence_threshold", get_settings().nutrition_grade_min_confidence)
 
     if best_conf < threshold:
         return {

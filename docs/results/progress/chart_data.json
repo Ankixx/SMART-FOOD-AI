@@ -1,0 +1,505 @@
+{
+  "charts": [
+    {
+      "key": "accuracy",
+      "title": "Accuracy",
+      "kind": "bar",
+      "unit": "Percent",
+      "rows": [
+        {
+          "label": "nova_tfidf_logreg v1.0.0",
+          "value": 86.31
+        },
+        {
+          "label": "nutrition_rf v1.0.0",
+          "value": 80.9
+        }
+      ]
+    },
+    {
+      "key": "macro_precision",
+      "title": "Macro Precision",
+      "kind": "bar",
+      "unit": "Percent",
+      "rows": [
+        {
+          "label": "nova_tfidf_logreg v1.0.0",
+          "value": 84.75
+        },
+        {
+          "label": "nutrition_rf v1.0.0",
+          "value": 80.65
+        }
+      ]
+    },
+    {
+      "key": "macro_recall",
+      "title": "Macro Recall",
+      "kind": "bar",
+      "unit": "Percent",
+      "rows": [
+        {
+          "label": "nova_tfidf_logreg v1.0.0",
+          "value": 83.81
+        },
+        {
+          "label": "nutrition_rf v1.0.0",
+          "value": 81.04
+        }
+      ]
+    },
+    {
+      "key": "macro_f1",
+      "title": "Macro F1",
+      "kind": "bar",
+      "unit": "Percent",
+      "rows": [
+        {
+          "label": "nova_tfidf_logreg v1.0.0",
+          "value": 84.1
+        },
+        {
+          "label": "nutrition_rf v1.0.0",
+          "value": 80.82000000000001
+        }
+      ]
+    },
+    {
+      "key": "nova_tfidf_logreg_confusion",
+      "title": "nova_tfidf_logreg confusion matrix",
+      "kind": "matrix",
+      "labels": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "matrix": [
+        [
+          31,
+          2,
+          1,
+          3
+        ],
+        [
+          1,
+          33,
+          5,
+          3
+        ],
+        [
+          2,
+          0,
+          53,
+          9
+        ],
+        [
+          4,
+          1,
+          12,
+          154
+        ]
+      ],
+      "unit": "Rows actual, columns predicted"
+    },
+    {
+      "key": "nova_tfidf_logreg_classes",
+      "title": "nova_tfidf_logreg class distribution",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": [
+        {
+          "label": "train_val 1",
+          "value": 184
+        },
+        {
+          "label": "train_val 2",
+          "value": 210
+        },
+        {
+          "label": "train_val 3",
+          "value": 325
+        },
+        {
+          "label": "train_val 4",
+          "value": 855
+        },
+        {
+          "label": "test 1",
+          "value": 37
+        },
+        {
+          "label": "test 2",
+          "value": 42
+        },
+        {
+          "label": "test 3",
+          "value": 64
+        },
+        {
+          "label": "test 4",
+          "value": 171
+        }
+      ]
+    },
+    {
+      "key": "nova_tfidf_logreg_splits",
+      "title": "nova_tfidf_logreg training and testing split",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": [
+        {
+          "label": "train_rows",
+          "value": 1259
+        },
+        {
+          "label": "val_rows",
+          "value": 315
+        },
+        {
+          "label": "test_rows",
+          "value": 314
+        }
+      ]
+    },
+    {
+      "key": "nutrition_rf_confusion",
+      "title": "nutrition_rf confusion matrix",
+      "kind": "matrix",
+      "labels": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
+      ],
+      "matrix": [
+        [
+          39,
+          6,
+          1,
+          0,
+          0
+        ],
+        [
+          6,
+          56,
+          12,
+          0,
+          0
+        ],
+        [
+          4,
+          12,
+          55,
+          6,
+          1
+        ],
+        [
+          0,
+          0,
+          4,
+          44,
+          6
+        ],
+        [
+          0,
+          1,
+          2,
+          3,
+          77
+        ]
+      ],
+      "unit": "Rows actual, columns predicted"
+    },
+    {
+      "key": "nutrition_rf_classes",
+      "title": "nutrition_rf class distribution",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": [
+        {
+          "label": "train_val A",
+          "value": 231
+        },
+        {
+          "label": "train_val B",
+          "value": 370
+        },
+        {
+          "label": "train_val C",
+          "value": 389
+        },
+        {
+          "label": "train_val D",
+          "value": 271
+        },
+        {
+          "label": "train_val E",
+          "value": 415
+        },
+        {
+          "label": "test A",
+          "value": 46
+        },
+        {
+          "label": "test B",
+          "value": 74
+        },
+        {
+          "label": "test C",
+          "value": 78
+        },
+        {
+          "label": "test D",
+          "value": 54
+        },
+        {
+          "label": "test E",
+          "value": 83
+        }
+      ]
+    },
+    {
+      "key": "nutrition_rf_splits",
+      "title": "nutrition_rf training and testing split",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": [
+        {
+          "label": "train_rows",
+          "value": 1340
+        },
+        {
+          "label": "val_rows",
+          "value": 336
+        },
+        {
+          "label": "test_rows",
+          "value": 335
+        }
+      ]
+    },
+    {
+      "key": "categories",
+      "title": "Food category distribution",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": [
+        {
+          "label": "en:beverages",
+          "value": 194
+        },
+        {
+          "label": "en:biscuits-and-cakes",
+          "value": 196
+        },
+        {
+          "label": "en:breads",
+          "value": 185
+        },
+        {
+          "label": "en:breakfast-cereals",
+          "value": 197
+        },
+        {
+          "label": "en:condiments",
+          "value": 130
+        },
+        {
+          "label": "en:dairies",
+          "value": 82
+        },
+        {
+          "label": "en:fats",
+          "value": 180
+        },
+        {
+          "label": "en:fruits-and-vegetables-based-foods",
+          "value": 183
+        },
+        {
+          "label": "en:honeys",
+          "value": 92
+        },
+        {
+          "label": "en:milks",
+          "value": 170
+        },
+        {
+          "label": "en:noodles",
+          "value": 193
+        },
+        {
+          "label": "en:oils",
+          "value": 197
+        },
+        {
+          "label": "en:salty-snacks",
+          "value": 195
+        },
+        {
+          "label": "en:sugars",
+          "value": 196
+        },
+        {
+          "label": "en:sweet-snacks",
+          "value": 42
+        }
+      ]
+    },
+    {
+      "key": "verdicts",
+      "title": "Recorded recommendation verdicts",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": []
+    },
+    {
+      "key": "rule_status",
+      "title": "Rule version status",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": []
+    },
+    {
+      "key": "rule_categories",
+      "title": "Rule category distribution",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": []
+    },
+    {
+      "key": "rule_version_history",
+      "title": "Rule version history",
+      "kind": "bar",
+      "unit": "Sequence",
+      "rows": []
+    },
+    {
+      "key": "confidence",
+      "title": "Measured model confidence",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": []
+    },
+    {
+      "key": "automated_tests",
+      "title": "Recorded automated tests",
+      "kind": "bar",
+      "unit": "Count",
+      "rows": [
+        {
+          "label": "Backend passed",
+          "value": 72
+        },
+        {
+          "label": "Backend failed",
+          "value": 0
+        },
+        {
+          "label": "Backend skipped",
+          "value": 0
+        },
+        {
+          "label": "Admin frontend passed",
+          "value": 10
+        },
+        {
+          "label": "Admin frontend failed",
+          "value": 0
+        },
+        {
+          "label": "Admin frontend skipped",
+          "value": 0
+        },
+        {
+          "label": "Flutter passed",
+          "value": 13
+        },
+        {
+          "label": "Flutter failed",
+          "value": 0
+        },
+        {
+          "label": "Flutter skipped",
+          "value": 0
+        },
+        {
+          "label": "Pending manual checks",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "key": "version_history",
+      "title": "Model version accuracy",
+      "kind": "bar",
+      "unit": "Percent",
+      "rows": [
+        {
+          "label": "nova_tfidf_logreg v1.0.0",
+          "value": 86.31
+        },
+        {
+          "label": "nutrition_rf v1.0.0",
+          "value": 80.9
+        }
+      ]
+    }
+  ],
+  "testing": {
+    "recorded_at_utc": "2026-12-10T11:34:02.272753+00:00",
+    "sources": [
+      "logs/phase6c-pytest.xml",
+      "logs/phase6c-vitest.json",
+      "logs/phase6c-flutter.json"
+    ],
+    "pending_manual_verification": [
+      "Authorized Android physical-device walkthrough",
+      "Real-label OCR benchmarking"
+    ],
+    "rows": [
+      {
+        "label": "Backend passed",
+        "value": 72
+      },
+      {
+        "label": "Backend failed",
+        "value": 0
+      },
+      {
+        "label": "Backend skipped",
+        "value": 0
+      },
+      {
+        "label": "Admin frontend passed",
+        "value": 10
+      },
+      {
+        "label": "Admin frontend failed",
+        "value": 0
+      },
+      {
+        "label": "Admin frontend skipped",
+        "value": 0
+      },
+      {
+        "label": "Flutter passed",
+        "value": 13
+      },
+      {
+        "label": "Flutter failed",
+        "value": 0
+      },
+      {
+        "label": "Flutter skipped",
+        "value": 0
+      },
+      {
+        "label": "Pending manual checks",
+        "value": 2
+      }
+    ]
+  }
+}

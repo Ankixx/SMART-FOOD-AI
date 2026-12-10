@@ -1,7 +1,19 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current milestone**  Mobile and administrator integration on `integrate/mobile-and-admin`, following Phase 6B.
+**Current milestone**  Phase 6C — Recommendation Rules, ML Governance & Evaluation Visualizations Complete (on `integrate/mobile-and-admin`).
 **Last Updated:** 2026-12-10
+
+## Phase 6C — Recommendation Rule & ML Governance (Completed)
+- **Recommendation Rule Governance**: Implemented versioned, immutable rule creation, editing-as-new-version, activation/rollback, deactivation, and audit logging in `backend/app/api/v1/governance.py` and `backend/app/recommendations/rules_config.py`. Baseline allergen aliases, missing-data checks, dietary preferences, and 4 verdict templates are protected against removal. Verified that activating a stricter rule version in governance directly updates `/api/v1/recommendations/evaluate` verdicts.
+- **ML Model Governance**: Implemented `backend/app/ml/governance.py` with deployment-controlled SHA-256 verification (`backend/app/data/trusted_models.json`), runtime confidence threshold management (`nova_tfidf_logreg` `v1.0.0`, `nutrition_rf` `v1.0.0`), controlled model activation/rollback, and governance audit history. Arbitrary model uploads are blocked.
+- **Admin UI & Visualizations**: Added `apps/admin-web/src/Governance.jsx` (`/rules`, `/models`, `/results`) and `backend/app/ml/results.py` for ML accuracy/precision/recall/F1, confusion matrices, class/split/category distributions, verdict & rule status/category/history charts, testing dashboard, and honest `Data currently unavailable.` states for unrecorded confidence history.
+- **Exported Figures**: Generated 18 PNG/SVG chart pairs and `docs/results/RESULTS_SUMMARY.md` via `scripts/export_results.py` (`docs/results/ml/`, `docs/results/progress/`, `docs/results/testing/`).
+- **Phase 6C Verification**:
+  - Backend `pytest -q --tb=line --junitxml="..\logs\phase6c-pytest.xml"`: **72 passed, 0 failed, 0 skipped** (including 5 governance tests and live Open Food Facts search).
+  - Admin web: `eslint` **0 warnings**, `vitest` **10 passed (2 files)**, `vite build` **succeeded**.
+  - Flutter `flutter test --no-pub --reporter compact`: **13 passed, 0 failed, 0 skipped**.
+  - Live PostgreSQL: `smartfood_ai` connected at Alembic head `f3b7c2a91d40` (`2` admin users, `0` products, `0` rule versions, `0` model versions, `23` audit logs). Both `nova_tfidf_logreg` `v1.0.0` (`0.8631` acc) and `nutrition_rf` `v1.0.0` (`0.8090` acc) loaded and produced predictions.
+  - Pending manual verification: Authorized Android physical-device walkthrough and real-label OCR benchmarking remain pending.
 
 ## Verified mobile and administrator integration
 

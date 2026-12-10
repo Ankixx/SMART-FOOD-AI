@@ -1,6 +1,8 @@
 # SmartFood AI Administrator Panel Setup
 
-This guide covers the Phase 6A administrator foundation and Phase 6B catalog, knowledge-base, customer, and nutrition-correction workflows. Complaint review, CMS, release, and later governance workflows remain separate phases.
+This guide covers the Phase 6A administrator foundation, Phase 6B catalog/knowledge-base/customer/nutrition-correction workflows, and Phase 6C recommendation rule governance (`/rules`), trusted ML model governance (`/models`), and evaluation results (`/results`). Complaint review, CMS, release, and later governance workflows remain separate phases (Phase 6D+).
+
+Trusted model artifact hashes are controlled by deployment configuration in `backend/app/data/trusted_models.json` and cannot be modified via administrator APIs.
 
 ## 1. Configure PostgreSQL and run migrations
 

@@ -1,0 +1,54 @@
+{
+  "recorded_at_utc": "2026-12-10T11:34:02.272753+00:00",
+  "sources": [
+    "logs/phase6c-pytest.xml",
+    "logs/phase6c-vitest.json",
+    "logs/phase6c-flutter.json"
+  ],
+  "pending_manual_verification": [
+    "Authorized Android physical-device walkthrough",
+    "Real-label OCR benchmarking"
+  ],
+  "rows": [
+    {
+      "label": "Backend passed",
+      "value": 72
+    },
+    {
+      "label": "Backend failed",
+      "value": 0
+    },
+    {
+      "label": "Backend skipped",
+      "value": 0
+    },
+    {
+      "label": "Admin frontend passed",
+      "value": 10
+    },
+    {
+      "label": "Admin frontend failed",
+      "value": 0
+    },
+    {
+      "label": "Admin frontend skipped",
+      "value": 0
+    },
+    {
+      "label": "Flutter passed",
+      "value": 13
+    },
+    {
+      "label": "Flutter failed",
+      "value": 0
+    },
+    {
+      "label": "Flutter skipped",
+      "value": 0
+    },
+    {
+      "label": "Pending manual checks",
+      "value": 2
+    }
+  ]
+}

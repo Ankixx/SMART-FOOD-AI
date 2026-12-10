@@ -1,0 +1,8 @@
+{
+  "nova_tfidf_logreg": {
+    "v1.0.0": "fa8d9b63b8f33f9e9c1ad023deaeb28ca08af395049cb2a9e5677a3898155ec3"
+  },
+  "nutrition_rf": {
+    "v1.0.0": "5a26c6d42d61066bb7dd7595ea4da3995cb9e4d623b62864bea5e2e263017072"
+  }
+}

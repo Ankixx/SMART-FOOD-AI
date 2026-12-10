@@ -1,0 +1,32 @@
+# Phase 6C Visual Results Summary
+
+Generated: 2026-12-10 UTC
+
+Figures use stored local model evaluations (`v1.0.0`), the cleaned dataset CSV (`openfoodfacts_clean.csv`), read-only PostgreSQL aggregates, and recorded test reports.
+
+- **NOVA (`nova_tfidf_logreg` v1.0.0)**: accuracy **86.31%**, macro F1 **84.10%**.
+- **Nutrition (`nutrition_rf` v1.0.0)**: accuracy **80.90%**, macro F1 **80.82%**.
+- Only `v1.0.0` exists per model; version charts reflect one verified version each.
+- Measured confidence history is unavailable (`Data currently unavailable.`).
+- Empty runtime verdict or rule datasets appear as `Data currently unavailable.` plots.
+
+## Exported Figures
+
+- Accuracy: [PNG](ml/accuracy.png) | [SVG](ml/accuracy.svg)
+- Macro Precision: [PNG](ml/macro_precision.png) | [SVG](ml/macro_precision.svg)
+- Macro Recall: [PNG](ml/macro_recall.png) | [SVG](ml/macro_recall.svg)
+- Macro F1: [PNG](ml/macro_f1.png) | [SVG](ml/macro_f1.svg)
+- nova_tfidf_logreg confusion matrix: [PNG](ml/nova_tfidf_logreg_confusion.png) | [SVG](ml/nova_tfidf_logreg_confusion.svg)
+- nova_tfidf_logreg class distribution: [PNG](ml/nova_tfidf_logreg_classes.png) | [SVG](ml/nova_tfidf_logreg_classes.svg)
+- nova_tfidf_logreg training and testing split: [PNG](ml/nova_tfidf_logreg_splits.png) | [SVG](ml/nova_tfidf_logreg_splits.svg)
+- nutrition_rf confusion matrix: [PNG](ml/nutrition_rf_confusion.png) | [SVG](ml/nutrition_rf_confusion.svg)
+- nutrition_rf class distribution: [PNG](ml/nutrition_rf_classes.png) | [SVG](ml/nutrition_rf_classes.svg)
+- nutrition_rf training and testing split: [PNG](ml/nutrition_rf_splits.png) | [SVG](ml/nutrition_rf_splits.svg)
+- Food category distribution: [PNG](ml/categories.png) | [SVG](ml/categories.svg)
+- Recorded recommendation verdicts: [PNG](progress/verdicts.png) | [SVG](progress/verdicts.svg)
+- Rule version status: [PNG](progress/rule_status.png) | [SVG](progress/rule_status.svg)
+- Rule category distribution: [PNG](progress/rule_categories.png) | [SVG](progress/rule_categories.svg)
+- Rule version history: [PNG](progress/rule_version_history.png) | [SVG](progress/rule_version_history.svg)
+- Measured model confidence: [PNG](ml/confidence.png) | [SVG](ml/confidence.svg)
+- Recorded automated tests: [PNG](testing/automated_tests.png) | [SVG](testing/automated_tests.svg)
+- Model version accuracy: [PNG](ml/version_history.png) | [SVG](ml/version_history.svg)

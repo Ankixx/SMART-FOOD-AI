@@ -3,14 +3,16 @@
 from typing import Any
 import uuid
 
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog, RecommendationRuleVersion
 
 
 class BasisThresholds(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
     high_sugar_g: float = Field(gt=0, le=100)
     high_added_sugar_g: float = Field(gt=0, le=100)
     high_saturated_fat_g: float = Field(gt=0, le=100)
@@ -21,6 +23,8 @@ class BasisThresholds(BaseModel):
 
 
 class ConditionMultipliers(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
     diabetes_sugar_multiplier: float = Field(default=0.55, gt=0.1, le=1.0)
     hypertension_sodium_multiplier: float = Field(default=0.60, gt=0.1, le=1.0)
     heart_sat_fat_multiplier: float = Field(default=0.65, gt=0.1, le=1.0)
@@ -29,6 +33,27 @@ class ConditionMultipliers(BaseModel):
 
 class ScreeningRulesConfig(BaseModel):
     """Strict schema for configurable prototype screening thresholds and explanations."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    category: str = Field(default="nutrition", min_length=1, max_length=80)
+    description: str = Field(default="", max_length=2000)
+    references: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def preserve_safeguards(self):
+        defaults = globals().get("DEFAULT_RULES_CONFIG")
+        if defaults is not None:
+            if self.allergen_alias_map != defaults.allergen_alias_map:
+                raise ValueError("Baseline allergen aliases are protected.")
+            if set(self.critical_nutrients) != set(defaults.critical_nutrients):
+                raise ValueError("Critical missing-data checks are protected.")
+            if set(self.supported_dietary_preferences) != set(defaults.supported_dietary_preferences):
+                raise ValueError("Dietary safeguards are protected.")
+            if set(self.explanation_templates) != set(defaults.explanation_templates):
+                raise ValueError("All four verdict explanations are required.")
+            if any(not v.strip() or len(v) > 2000 for v in self.explanation_templates.values()):
+                raise ValueError("Explanations must contain 1 to 2000 characters.")
+        return self
 
     rule_label: str = "Prototype Food Label Screening Rules (Non-Medical)"
     min_completeness_for_buy: float = Field(default=0.40, ge=0.1, le=1.0)
@@ -143,6 +168,8 @@ def create_rules_version(
     ip_address: str | None = None,
 ) -> RecommendationRuleVersion:
     """Validate and persist a new versioned recommendation rule configuration with audit log."""
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(601001)"))
     validated = ScreeningRulesConfig.model_validate(rules_config)
     existing = db.scalar(
         select(RecommendationRuleVersion).where(RecommendationRuleVersion.version_tag == version_tag)
@@ -190,6 +217,8 @@ def activate_rules_version(
     ip_address: str | None = None,
 ) -> RecommendationRuleVersion:
     """Activate or roll back to a previously stored validated rule version with audit log."""
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(601001)"))
     target = db.scalar(
         select(RecommendationRuleVersion).where(RecommendationRuleVersion.version_tag == version_tag)
     )

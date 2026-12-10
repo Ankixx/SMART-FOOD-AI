@@ -85,3 +85,8 @@ Confusion Matrix (`rows=true [A,B,C,D,E], cols=pred [A,B,C,D,E]`):
  [ 0,  0,  4, 44,  6],
  [ 0,  1,  2,  3, 77]]
 ```
+
+## 4. Phase 6C ML Governance & Exported Visualizations (2026-12-10)
+- **Trusted Artifact Verification:** `backend/app/ml/governance.py` verifies `nova_tfidf_logreg` (`v1.0.0`) and `nutrition_rf` (`v1.0.0`) SHA-256 digests against `backend/app/data/trusted_models.json` before runtime activation or reporting.
+- **Exported Figures:** `scripts/export_results.py` generated 18 PNG/SVG chart pairs across `docs/results/ml/`, `docs/results/progress/`, and `docs/results/testing/`, summarized in [RESULTS_SUMMARY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SMART-FOOD-AI/docs/results/RESULTS_SUMMARY.md).
+- **Pending Verification:** Real-label OCR benchmarking remains pending (not fabricated).

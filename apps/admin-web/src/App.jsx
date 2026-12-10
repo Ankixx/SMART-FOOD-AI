@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./authContext.js";
 
+import GovernancePage from "./Governance.jsx";
+
 const ROLE_LABELS = {
   super_admin: "Super administrator",
   product_manager: "Product manager",
@@ -140,8 +142,9 @@ const NAVIGATION = [
   { label: "Additives", icon: "flask", path: "/additives", permission: "additives:read" },
   { label: "Allergens", icon: "shield", path: "/allergens", permission: "allergens:read" },
   { label: "Nutrition corrections", icon: "flask", path: "/nutrition-corrections", permission: "products:read" },
-  { label: "Recommendation rules", icon: "settings", pending: "6C" },
-  { label: "ML models", icon: "chart", pending: "6C" },
+  { label: "Recommendation rules", icon: "settings", path: "/rules", permission: "recommendations:read" },
+  { label: "ML models", icon: "chart", path: "/models", permission: "ml_models:read" },
+  { label: "Evaluation results", icon: "chart", path: "/results", permission: "ml_models:read" },
   { label: "Complaints", icon: "file", pending: "6D" },
   { label: "Reports", icon: "file", pending: "6D" },
   { label: "Notifications", icon: "bell", pending: "6D" },
@@ -794,6 +797,9 @@ export default function AppRoutes() {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="sessions" element={<SessionsPage />} />
+        <Route path="rules" element={permissions.includes("recommendations:read") ? <GovernancePage mode="rules" /> : <AccessDeniedPage />} />
+        <Route path="models" element={permissions.includes("ml_models:read") ? <GovernancePage mode="models" /> : <AccessDeniedPage />} />
+        <Route path="results" element={permissions.includes("ml_models:read") ? <GovernancePage mode="results" /> : <AccessDeniedPage />} />
         <Route path="audit-logs" element={permissions.includes("audit:read") ? <AuditLogsPage /> : <AccessDeniedPage />} />
         <Route path="administrators" element={permissions.includes("administrators:read") ? <AdministratorsPage /> : <AccessDeniedPage />} />
         <Route path="customers" element={permissions.includes("administrators:read") ? <CustomersPage /> : <AccessDeniedPage />} />

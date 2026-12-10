@@ -129,6 +129,8 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "complaints:read",
             "complaints:write",
             "reports:read",
+            "recommendations:write",
+            "ml_models:write",
             "recommendations:read",
             "ml_models:read",
         }

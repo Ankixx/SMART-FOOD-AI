@@ -83,6 +83,13 @@ def require_admin_user(
     # Unprovisioned legacy accounts remain compatible with the existing tests
     # and are not issuable through either public authentication flow.
     if current_user.admin_role is not None:
+        from app.api.v1.admin import get_admin_principal
+        token = request.headers.get("authorization", "").partition(" ")[2]
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+        # Legacy rule routes must honor the same revocable administrator session.
+        from app.db.session import SessionLocal
+        with SessionLocal() as session:
+            get_admin_principal(request, credentials, session)
         allowed = current_user.admin_role == "super_admin" or (
             current_user.admin_role == "product_manager" and request.method == "GET"
         )
