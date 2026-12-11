@@ -115,6 +115,7 @@ describe("administrator console", () => {
     expect(await screen.findByRole("heading", { name: /Food analysis activity/i })).toBeInTheDocument();
     expect(screen.getByText("No persisted scan activity in the last 14 days.")).toBeInTheDocument();
     expect(screen.getByText("No recommendation records are available yet.")).toBeInTheDocument();
+    expect(screen.getByText("Database connectivity")).toBeInTheDocument();
     expect(screen.getByText("NOVA classification")).toBeInTheDocument();
     expect(screen.getByText("86.00%")).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("/admin/dashboard/metrics"), expect.objectContaining({ credentials: "include", cache: "no-store" }));

@@ -373,7 +373,7 @@ function DashboardPage() {
         <section className="panel health-panel"><div className="panel-heading"><div><p className="eyebrow">OPERATIONS</p><h2>System health</h2><span className="panel-subtitle">Authorized service checks</span></div><span className="panel-icon panel-icon-green"><Icon name="shield" size={17} /></span></div>
           <div className="health-list">
             <div className="health-row"><span>FastAPI backend</span><StatusPill status={health?.backend?.status || "restricted"} /></div>
-            <div className="health-row"><span>PostgreSQL connectivity</span><StatusPill status={health?.database?.status || "restricted"} /></div>
+            <div className="health-row"><span>Database connectivity</span><StatusPill status={health?.database?.status || "restricted"} /></div>
             <div className="health-row"><span>OCR engine check</span><StatusPill status={health?.ocr_engines?.status || "restricted"} /></div>
             <div className="health-row"><span>Active ML artifacts</span><StatusPill status={health?.active_models?.length && health.active_models.every((item) => item.available) ? "ok" : health ? "degraded" : "restricted"} /></div>
           </div>

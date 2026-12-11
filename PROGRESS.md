@@ -1,7 +1,19 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current milestone** Phase 6E — APK release and website content management, verified local checkpoint (on `integrate/mobile-and-admin`).
+**Current milestone** Phase 6F — final administrator testing and security verification checkpoint (on `integrate/mobile-and-admin`).
 **Last Updated:** 2026-12-11
+
+## Phase 6F — Final Administrator Testing and Security (Verified)
+
+**Implemented:** Fixed complaint-review revision comparison across timezone-aware and timezone-naive timestamps by normalizing both to UTC. Changed the admin dashboard health label to the generic “Database connectivity,” matching the API check.
+
+**Tested:** Backend offline regression **100 passed, 1 deselected**; admin lint passed, Vitest **20/20**, Vite build passed; Flutter **13/13**. Authenticated isolated SQLite browser verification loaded all 23 administrator routes, checked Super Admin and Analyst permissions, logout/protected routes, CORS allow/deny behavior, and mobile navigation at 390 px with no horizontal overflow. A real existing debug APK was uploaded and inspected using local Android SDK tools in temporary storage; it remained a draft and was not published. An isolated CMS draft stripped script markup and remained unavailable from the public endpoint. Exact evidence is in [Phase 6F checkpoint](docs/PHASE6F_CHECKPOINT.md).
+
+**Preservation:** Read-only PostgreSQL check confirmed `smartfood_ai` at migration `a6e91c4d8b20`. Functional writes used isolated SQLite. No live database records, `backend/.env`, ML models, prior visualizations, or public content/APK were changed. Pre-edit Git bundle verified; `.env` and all seven ML artifacts matched the project backup by SHA-256.
+
+**Visualizations:** Added the automated-test and security-verification PNG/SVG pairs under `docs/results/phase6f/` and linked them in the [results summary](docs/results/RESULTS_SUMMARY.md).
+
+**Remaining:** Optional administrator 2FA and operational feature flags/monitoring/backup UI remain partial under REQ-27/31. Phase 7 public UI and Phase 8 production APK signing/publication were not started. The network-dependent `live_off` test was deselected. The Settings navigation placeholder remains marked for Phase 6F pending a separately scoped implementation decision.
 
 ## Phase 6E
 
@@ -11,7 +23,7 @@
 
 **Database:** Verified Git bundle and decoded PostgreSQL backup preceded migration to `a6e91c4d8b20`. Existing record counts, Super Admin and `.env` were preserved. Actual release/content/FAQ counts are zero. Previous visualizations were preserved.
 
-**Partially working / pending:** Authenticated manual browser walkthrough remains pending. SDK tools are installed and verified locally; the backend process needs `ANDROID_BUILD_TOOLS_DIR` configured for upload inspection. Download-completion telemetry is unavailable. The existing APK (`0.1.0`, code 1, API 24, 199,015,044 bytes) passed inspection and is explicitly a debug build.
+**Partially working / pending:** At the 6E checkpoint, authenticated browser walkthrough was pending; Phase 6F performed local authenticated route, CMS draft, and APK inspection checks in an isolated SQLite environment. The existing APK (`0.1.0`, code 1, API 24, 199,015,044 bytes) is explicitly a debug build and remained unpublished. Download-completion telemetry is unavailable.
 
 **Publication blockers:** Production signing/package approval and owner authorization remain Phase 8 work. Public distribution defaults to disabled. Privacy/terms stay drafts until reviewed and explicitly approved. These are expected release gates, not claims of a production release. See [operator walkthrough](docs/ADMIN_SETUP.md#phase-6e-release-and-content-management).
 

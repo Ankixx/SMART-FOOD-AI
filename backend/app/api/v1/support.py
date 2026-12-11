@@ -59,6 +59,12 @@ def brief(c):
                 category=c.category, status=c.status.value, reviewer=c.assigned_admin_id, created=c.created_at)
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def page(db, query, model, limit, offset, serialize):
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     rows = db.scalars(query.order_by(model.created_at.desc(), model.id).offset(offset).limit(limit))
@@ -135,7 +141,7 @@ class Review(BaseModel):
 def review(case_id: UUID, payload: Review, request: Request, principal: AdminPrincipal = write_cases,
            db: Session = Depends(get_db)):
     c = lookup(db, case_query(principal).where(Complaint.id == case_id).with_for_update())
-    if payload.expected_updated != c.updated_at:
+    if _as_utc(payload.expected_updated) != _as_utc(c.updated_at):
         raise HTTPException(409, "Another review changed this complaint. Reload before saving.")
     changes = {}
     if "reviewer" in payload.model_fields_set and payload.reviewer != c.assigned_admin_id:

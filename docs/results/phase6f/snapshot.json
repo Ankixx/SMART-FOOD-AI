@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-11",
+  "source": "executed Phase 6F tests and authenticated local browser/API checks; no synthetic application metrics",
+  "database": {
+    "name": "smartfood_ai",
+    "migration": "a6e91c4d8b20",
+    "verification": "read-only"
+  },
+  "automated_tests": {
+    "backend": {
+      "passed": 100,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 1,
+      "network_dependent_test": "live_off"
+    },
+    "admin_web": {
+      "tests_passed": 20,
+      "test_files_passed": 4,
+      "lint": "passed, 0 warnings",
+      "production_build": "passed"
+    },
+    "flutter": {
+      "tests_passed": 13
+    }
+  },
+  "browser_checks": {
+    "admin_routes_loaded_http_200": 23,
+    "roles": [
+      "super_admin",
+      "analyst"
+    ],
+    "mobile_viewport_width_px": 390,
+    "mobile_navigation_worked": true,
+    "horizontal_overflow": false,
+    "cors_allowed_origin": "passed",
+    "cors_untrusted_origin": "rejected without allow-origin",
+    "debug_apk_uploaded_and_inspected": true,
+    "debug_apk_published": false,
+    "cms_script_markup_removed": true,
+    "unpublished_cms_draft_public_status": 404
+  },
+  "security_evidence_columns": [
+    "Backend tests",
+    "Frontend tests",
+    "Browser / API"
+  ],
+  "security_evidence": {
+    "Authentication / sessions": {
+      "Backend tests": true,
+      "Frontend tests": true,
+      "Browser / API": true
+    },
+    "RBAC / role-restricted routes": {
+      "Backend tests": true,
+      "Frontend tests": true,
+      "Browser / API": true
+    },
+    "CSRF enforcement": {
+      "Backend tests": true,
+      "Frontend tests": false,
+      "Browser / API": false
+    },
+    "CORS allow / deny": {
+      "Backend tests": false,
+      "Frontend tests": false,
+      "Browser / API": true
+    },
+    "IDOR / record ownership": {
+      "Backend tests": true,
+      "Frontend tests": false,
+      "Browser / API": false
+    },
+    "Upload type / size / archive checks": {
+      "Backend tests": true,
+      "Frontend tests": true,
+      "Browser / API": true
+    },
+    "APK policy / CMS draft privacy": {
+      "Backend tests": true,
+      "Frontend tests": true,
+      "Browser / API": true
+    },
+    "Mobile navigation / semantic controls": {
+      "Backend tests": false,
+      "Frontend tests": false,
+      "Browser / API": true
+    },
+    "Loading / empty / error states": {
+      "Backend tests": false,
+      "Frontend tests": true,
+      "Browser / API": true
+    }
+  },
+  "notes": [
+    "Browser mutations used temporary SQLite and APK storage, both removed after checks.",
+    "No PostgreSQL write, migration, APK publication, or Phase 7 work occurred."
+  ]
+}

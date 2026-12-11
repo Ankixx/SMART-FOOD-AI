@@ -149,3 +149,29 @@ Before applying migration `a6e91c4d8b20`, created `backups/phase6e-postgres-pre.
 New APIs, security boundaries, exact commands, migration limitations and pending browser instructions are documented in [PHASE6E_CHECKPOINT.md](docs/PHASE6E_CHECKPOINT.md) and [ADMIN_SETUP.md](docs/ADMIN_SETUP.md#phase-6e-release-and-content-management). Manual authenticated browser testing and physical-device/real-label checks were not performed. Backend SDK configuration is required to enable interactive APK inspection; production APK release remains Phase 8. No APK publication, Git push or merge into main occurred.
 
 Antigravity verification is recorded as **user-reported automated isolated functional verification**, not a completed manual browser walkthrough: 3 administrators, 2 customers, 5 products/reports, 8 complaints, 4 evidence images, 25 notifications, 28 audit events and eight synthetic PNG/SVG pairs. The reported rule/ML governance, support, evidence/PDF, ownership, role, notification and audit checks passed. API 8010/admin 5184 and the supplied external scratch environment were left untouched; no setup or seeding was repeated.
+
+## Phase 6F verification — 2026-12-11
+
+Confirmed starting branch `integrate/mobile-and-admin`, starting commit `5c0a15a`, and clean worktree. A read-only SQLAlchemy connection confirmed PostgreSQL database `smartfood_ai`, role `smartfood`, and migration head `a6e91c4d8b20`. The local `backend/.env` exists, is ignored by Git, and was not read or modified. Tests and authenticated browser writes used isolated SQLite only; no PostgreSQL data or migration was changed.
+
+Before edits, `scripts/backup_project.ps1` created `backups/backup_20261211_200111`. It emitted access-denied errors for existing pytest temp directories under `logs`; the source and artifact backup was retained. The copied `.env` and all 7 trained ML artifacts matched the working originals by SHA-256. A complete-history Git bundle, `backups/phase6f-pre-5c0a15a.bundle`, was separately verified before source edits.
+
+### Confirmed fixes
+
+- Full offline backend regression initially exposed a 409 in complaint review where the request's timezone-aware `expected_updated` was compared directly to a timezone-naive SQLite timestamp. Added UTC normalization for both values. The test that asserts invalid resolution details now receives the expected validation response while stale revision conflicts remain covered.
+- Browser health verification in isolated SQLite showed the interface overclaimed a PostgreSQL check even though the endpoint only executes a generic database query. The label is now “Database connectivity,” with a React regression assertion.
+
+### Executed verification
+
+- Backend: `pytest -m "not live_off" -q --tb=short --basetemp=..\logs\phase6f-backend-fixed-temp --junitxml=..\logs\phase6f-backend-fixed.xml` — **100 passed, 1 deselected** in **83.78s**. Two existing warnings: Starlette `BlockingPortal` deprecation and intentional duplicate ZIP entry. The deselected test requires the external Open Food Facts service.
+- Administrator web: `npm.cmd run lint` passed with **0 warnings**; `npm.cmd run test` passed **20/20** across four files; `npm.cmd run build` succeeded.
+- Flutter: `C:\src\flutter\bin\flutter.bat test --no-pub --reporter expanded` — **13 passed**.
+- Authenticated local browser: Super Admin accessed 23 administrator routes; Analyst saw only its permitted navigation and received the restricted state on direct APK-release access. Logout redirected to login and protected routes remained inaccessible without a session. The 390 px viewport navigation worked with no horizontal overflow.
+- CORS preflight from the configured local origin returned HTTP 200 with credentials and its exact allow-origin. An untrusted origin returned HTTP 400 without an allow-origin response header. API security headers were present.
+- A Super Admin created a CMS draft containing script markup; stored body retained only safe plain text, and its public content path returned 404.
+- The existing debug APK was uploaded from the browser to temporary local storage and inspected by Android Build Tools 36.0.0. Signature verification succeeded; package/version/minimum API, size, SHA-256 and debug status were extracted. The release remained a draft, publication was blocked because production package/certificate approval is not configured, and the public release list remained empty. No APK was published; temporary APK storage and SQLite DB were removed.
+- Existing backend test coverage passed for login/lockout, customer/admin separation, session rotation/revocation, CSRF, RBAC, ownership/IDOR, complaint evidence, reports/notifications, governance, input validation, upload limits, unsafe archives, APK policy, CMS revisions/sanitization, and public draft filtering.
+
+Combined automated regression result: **133 passed** across backend, administrator web, and Flutter; **1 network-dependent backend test deselected**. Targeted results and charts are documented in `docs/PHASE6F_CHECKPOINT.md` and `docs/results/phase6f/`.
+
+No public content/APK, Git push, merge, PostgreSQL write, model retraining, or Phase 7 implementation occurred. Optional administrator 2FA and operational feature flags/monitoring/backup UI remain partial. Production signing/owner approval remain Phase 8 work.

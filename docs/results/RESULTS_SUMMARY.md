@@ -66,3 +66,12 @@ Release history counts record creation by UTC date. Sizes count stored APK bytes
 
 Machine-readable snapshot: [snapshot.json](publishing/snapshot.json).
 <!-- phase6e-end -->
+
+## Phase 6F administrator verification
+
+Phase 6F ran the backend offline regression (**100 passed, 1 network-dependent test deselected**), administrator lint/build and **20/20** frontend tests, and **13/13** Flutter tests. Authenticated browser checks used synthetic accounts and a temporary SQLite database; the configured PostgreSQL database was checked read-only.
+
+- Automated suite results: [PNG](phase6f/automated_tests.png) · [SVG](phase6f/automated_tests.svg)
+- Security verification coverage: [PNG](phase6f/security_verification.png) · [SVG](phase6f/security_verification.svg)
+- Evidence snapshot: [snapshot.json](phase6f/snapshot.json)
+- Full scope, exact commands, browser checks and remaining blockers: [Phase 6F checkpoint](../PHASE6F_CHECKPOINT.md)
