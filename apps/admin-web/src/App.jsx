@@ -4,6 +4,7 @@ import { useAuth } from "./authContext.js";
 
 import GovernancePage from "./Governance.jsx";
 import { SupportList, SupportDetail } from "./Support.jsx";
+import { PublishingList, CreatePublishing, ReleaseDetail, ContentDetail, PublishingAnalytics } from "./Publishing.jsx";
 
 const ROLE_LABELS = {
   super_admin: "Super administrator",
@@ -150,11 +151,12 @@ const NAVIGATION = [
   { label: "Notifications", icon: "chart", path: "/notifications", permission: "notifications:oversight" },
   { label: "Complaint analytics", icon: "chart", path: "/analytics", permission: "support_analytics:read" },
   { label: "Evaluation results", icon: "chart", path: "/results", permission: "ml_models:read" },
-  { label: "Complaints", icon: "file", pending: "6D" },
-  { label: "Reports", icon: "file", pending: "6D" },
-  { label: "Notifications", icon: "bell", pending: "6D" },
-  { label: "APK releases", icon: "box", pending: "6E" },
-  { label: "Website content", icon: "file", pending: "6E" },
+  { label: "APK releases", icon: "box", path: "/releases", permission: "releases:read" },
+  { label: "Website content", icon: "file", path: "/website", permission: "content:read" },
+  { label: "FAQ management", icon: "file", path: "/faqs", permission: "content:read" },
+  { label: "Privacy policy", icon: "shield", path: "/privacy-policy", permission: "content:read" },
+  { label: "Terms and conditions", icon: "file", path: "/terms", permission: "content:read" },
+  { label: "Release analytics", icon: "chart", path: "/publishing-analytics", permission: "publishing:analytics" },
   { label: "Administrators", icon: "users", path: "/administrators", permission: "administrators:read" },
   { label: "Audit logs", icon: "shield", path: "/audit-logs", permission: "audit:read" },
   { label: "Settings", icon: "settings", pending: "6F" },
@@ -808,6 +810,16 @@ export default function AppRoutes() {
         <Route path="complaints/:id" element={permissions.includes("complaints:read") ? <SupportDetail mode="complaints" /> : <AccessDeniedPage />} />
         <Route path="reports/:id" element={permissions.includes("support_reports:read") ? <SupportDetail mode="reports" /> : <AccessDeniedPage />} />
         <Route path="sessions" element={<SessionsPage />} />
+        <Route path="releases" element={permissions.includes("releases:read") ? <PublishingList /> : <AccessDeniedPage />} />
+        <Route path="releases/new" element={permissions.includes("releases:write") ? <CreatePublishing mode="releases" /> : <AccessDeniedPage />} />
+        <Route path="releases/:id" element={permissions.includes("releases:read") ? <ReleaseDetail /> : <AccessDeniedPage />} />
+        <Route path="website" element={permissions.includes("content:read") ? <PublishingList key="website" mode="content" /> : <AccessDeniedPage />} />
+        <Route path="faqs" element={permissions.includes("content:read") ? <PublishingList key="faqs" mode="content" kind="faq" /> : <AccessDeniedPage />} />
+        <Route path="privacy-policy" element={permissions.includes("content:read") ? <PublishingList key="privacy" mode="content" kind="privacy" /> : <AccessDeniedPage />} />
+        <Route path="terms" element={permissions.includes("content:read") ? <PublishingList key="terms" mode="content" kind="terms" /> : <AccessDeniedPage />} />
+        <Route path="website/new" element={permissions.includes("content:write") ? <CreatePublishing mode="content" /> : <AccessDeniedPage />} />
+        <Route path="website/:slug" element={permissions.includes("content:read") ? <ContentDetail /> : <AccessDeniedPage />} />
+        <Route path="publishing-analytics" element={permissions.includes("publishing:analytics") ? <PublishingAnalytics /> : <AccessDeniedPage />} />
         <Route path="rules" element={permissions.includes("recommendations:read") ? <GovernancePage mode="rules" /> : <AccessDeniedPage />} />
         <Route path="models" element={permissions.includes("ml_models:read") ? <GovernancePage mode="models" /> : <AccessDeniedPage />} />
         <Route path="results" element={permissions.includes("ml_models:read") ? <GovernancePage mode="results" /> : <AccessDeniedPage />} />

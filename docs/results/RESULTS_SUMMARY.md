@@ -46,3 +46,23 @@ Daily submissions and reports use creation time. Resolution trends count audited
 - Saved reports by creation day [PNG](support/reports.png) · [SVG](support/reports.svg)
 - Notification readership [PNG](support/notifications.png) · [SVG](support/notifications.svg)
 - Pending cases by anonymous reviewer [PNG](support/workload.png) · [SVG](support/workload.svg)
+
+<!-- phase6e-start -->
+## Phase 6E release and website content
+
+Actual, all-time PostgreSQL snapshot at 2026-12-11T02:46:33+00:00; migration `a6e91c4d8b20`. No synthetic application statistics.
+Stored releases: **0**. Website entries: **0**. FAQs: **0**.
+
+Release history counts record creation by UTC date. Sizes count stored APK bytes, excluding missing files. Signature counts report stored verification outcomes, not production approval. Content/FAQ publication counts reflect public snapshots; an entry with a draft edit and an older public snapshot counts as published. Download activity is unavailable, not zero. Empty plots show the absence of stored records. No APK or CMS fixtures were inserted into the live database.
+
+- Total application releases: [PNG](publishing/total.png) · [SVG](publishing/total.svg)
+- Release status distribution: [PNG](publishing/status.png) · [SVG](publishing/status.svg)
+- APK file sizes by version: [PNG](publishing/file_sizes.png) · [SVG](publishing/file_sizes.svg)
+- Release records created by UTC day: [PNG](publishing/history.png) · [SVG](publishing/history.svg)
+- Stored APK signature validation status: [PNG](publishing/validation.png) · [SVG](publishing/validation.svg)
+- Website content publication status: [PNG](publishing/content.png) · [SVG](publishing/content.svg)
+- FAQ publication status: [PNG](publishing/faq.png) · [SVG](publishing/faq.svg)
+- Download activity: [PNG](publishing/downloads.png) · [SVG](publishing/downloads.svg)
+
+Machine-readable snapshot: [snapshot.json](publishing/snapshot.json).
+<!-- phase6e-end -->

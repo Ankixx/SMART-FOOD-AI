@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     ml_models_dir: str = "./ml_artifacts"
     apk_storage_dir: str = "./apk_releases"
+    apk_max_upload_mb: int = Field(250, ge=1, le=500)
+    android_build_tools_dir: str = ""
+    apk_approved_package: str = ""
+    apk_approved_cert_sha256: str = ""
+    # Fail closed until the owner authorizes public distribution.
+    enable_public_apk_downloads: bool = False
 
     # Minimum probability confidence required before presenting an ML prediction as reliable.
     # Predictions below this threshold abstain with status="low_confidence".

@@ -15,13 +15,33 @@ export function readCsrfCookie() {
   return entry ? decodeURIComponent(entry.slice("smartfood_admin_csrf=".length)) : "";
 }
 
-export async function adminApi(path, { token, method = "GET", body, headers: extraHeaders, signal, blob } = {}) {
+export async function adminApi(path, { token, method = "GET", body, headers: extraHeaders, signal, blob, onUploadProgress } = {}) {
   const headers = new Headers(extraHeaders || {});
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let requestBody = body;
-  if (body !== undefined && !(body instanceof FormData) && typeof body !== "string") {
+  if (body !== undefined && !(body instanceof FormData) && !(body instanceof Blob) && typeof body !== "string") {
     headers.set("Content-Type", "application/json");
     requestBody = JSON.stringify(body);
+  }
+  if (body instanceof Blob && onUploadProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, `${API_BASE}${path}`);
+      xhr.withCredentials = true;
+      xhr.timeout = 240000;
+      headers.forEach((value, key) => xhr.setRequestHeader(key, value));
+      xhr.upload.onprogress = event => onUploadProgress(event.lengthComputable ? Math.round(event.loaded * 100 / event.total) : null);
+      xhr.onerror = () => reject(new AdminApiError("APK upload connection failed."));
+      xhr.ontimeout = () => reject(new AdminApiError("APK upload timed out."));
+      xhr.onabort = () => reject(new AdminApiError("APK upload cancelled."));
+      xhr.onload = () => {
+        let data;
+        try { data = JSON.parse(xhr.responseText); } catch { data = null; }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new AdminApiError(typeof data?.detail === "string" ? data.detail : `Upload failed (${xhr.status}).`, xhr.status));
+      };
+      xhr.send(body);
+    });
   }
   const response = await fetch(`${API_BASE}${path}`, {
     method,

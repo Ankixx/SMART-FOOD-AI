@@ -510,15 +510,27 @@ class ApkRelease(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     version_name: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     version_code: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
-    min_android_sdk: Mapped[int] = mapped_column(Integer, default=24, nullable=False)
-    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
-    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
-    sha256_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    min_android_sdk: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    file_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sha256_checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
     release_notes: Mapped[str] = mapped_column(Text, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    released_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    package_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    signature_status: Mapped[str] = mapped_column(String(20), default="unavailable", nullable=False)
+    certificate_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_debug: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    is_recommended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+Index("uq_apk_recommended", ApkRelease.is_recommended, unique=True,
+      postgresql_where=ApkRelease.is_recommended.is_(True), sqlite_where=ApkRelease.is_recommended.is_(True))
 
 
 class WebsiteContent(Base):
@@ -529,6 +541,29 @@ class WebsiteContent(Base):
     content_json: Mapped[dict] = json_dict()
     updated_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), default="about", nullable=False)
+    locale: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ContentRevision(Base):
+    __tablename__ = "website_content_revisions"
+    __table_args__ = (UniqueConstraint("slug", "version", name="uq_content_version"),)
+    id: Mapped[uuid.UUID] = uuid_pk()
+    slug: Mapped[str] = mapped_column(ForeignKey("website_contents.slug"), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+@event.listens_for(ContentRevision, "before_update")
+@event.listens_for(ContentRevision, "before_delete")
+def _prevent_content_revision_changes(_mapper, _connection, _target):
+    raise ValueError("Content revisions are immutable.")
 
 
 class AuditLog(Base):

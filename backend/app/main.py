@@ -9,6 +9,7 @@ from app.api.v1.analysis import router as analysis_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.governance import router as governance_router
 from app.api.v1.support import router as support_router
+from app.api.v1.publishing import router as publishing_router, public as public_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.complaints import router as complaints_router
 from app.api.v1.customer import router as customer_router
@@ -65,6 +66,8 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix=settings.api_v1_prefix)
     app.include_router(governance_router, prefix=settings.api_v1_prefix)
     app.include_router(support_router, prefix=settings.api_v1_prefix)
+    app.include_router(publishing_router, prefix=settings.api_v1_prefix)
+    app.include_router(public_router, prefix=settings.api_v1_prefix)
     app.include_router(saved_products_router, prefix=settings.api_v1_prefix)
     app.include_router(reports_router, prefix=settings.api_v1_prefix)
     app.include_router(complaints_router, prefix=settings.api_v1_prefix)

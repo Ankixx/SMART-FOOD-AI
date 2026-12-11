@@ -116,6 +116,8 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "audit:read",
             "administrators:read",
             "administrators:write",
+            "releases:read", "releases:write", "releases:publish",
+            "content:read", "content:write", "content:publish", "publishing:analytics",
             "sessions:read",
             "sessions:revoke",
             "products:read",

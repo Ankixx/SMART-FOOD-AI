@@ -1,0 +1,21 @@
+{
+  "source": "actual PostgreSQL aggregates; no synthetic data",
+  "at": "2026-12-11T02:46:33+00:00",
+  "migration": "a6e91c4d8b20",
+  "metrics": {
+    "total": 0,
+    "status": {
+      "draft": 0,
+      "validated": 0,
+      "published": 0,
+      "archived": 0
+    },
+    "file_sizes": {},
+    "history": {},
+    "validation": {},
+    "content": {},
+    "faq": {},
+    "downloads": null,
+    "downloads_status": "unavailable"
+  }
+}

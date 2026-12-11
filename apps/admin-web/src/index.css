@@ -514,3 +514,18 @@ a { color: inherit; text-decoration: none; }
   .management-form { grid-template-columns: 1fr; }
   .form-span { grid-column: auto; }
 }
+.publishing .panel { padding: 24px; margin-bottom: 18px; }
+.publishing label { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; }
+.publishing input, .publishing textarea, .publishing select { padding: 10px; border: 1px solid var(--border); border-radius: 8px; max-width: 100%; background: var(--surface); color: inherit; }
+.publishing textarea { width: 100%; }
+.publishing button { margin: 6px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; }
+.publishing button:disabled { opacity: .5; cursor: not-allowed; }
+.publishing-toolbar, .publishing-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.publishing-row { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.publishing-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.publishing-metadata { display: grid; grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 16px; }
+.publishing-metadata dt { font-weight: 600; }
+.publishing-metadata dd { margin: 4px 0; overflow-wrap: anywhere; }
+.publishing-confirm { padding: 20px; border: 2px solid #047857; border-radius: 10px; margin-top: 18px; }
+.publishing details { margin: 12px 0; }
+.publishing summary { cursor: pointer; }

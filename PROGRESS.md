@@ -1,7 +1,21 @@
 # SmartFood AI — Project Progress Tracker
 
-**Current milestone**  Phase 6D — Complaints, reports, in-app notifications and support analytics (on `integrate/mobile-and-admin`).
-**Last Updated:** 2026-12-10
+**Current milestone** Phase 6E — APK release and website content management, verified local checkpoint (on `integrate/mobile-and-admin`).
+**Last Updated:** 2026-12-11
+
+## Phase 6E
+
+**Implemented:** Extended existing release/content tables with a guarded release lifecycle, bounded streaming APK inspection, approved package/certificate policy, debug detection, authorized downloads, immutable CMS revisions, draft preview/edit/rollback, explicit publication, legal-review references, public read-only projections, administrator pages and eight actual-data PNG/SVG chart pairs. All new management permissions belong to Super Admin. No APK was published; Phase 6F and the complete Phase 7 website were not started.
+
+**Tested:** Complete backend run: 100 passed, 1 failed, 0 skipped/deselected (live Open Food Facts returned 503). Network-enabled retry: 1 passed, 0 failed/skipped, 7 deselected. Final focused Phase 6E suite: 24 passed, 0 failed/skipped/deselected. Thus all 101 backend cases passed across the full run and targeted retry. Administrator: lint/build passed; 20 tests passed. Flutter: 13 tests passed. PostgreSQL API savepoint checks passed with all temporary records rolled back. [Exact commands and evidence](docs/PHASE6E_CHECKPOINT.md).
+
+**Database:** Verified Git bundle and decoded PostgreSQL backup preceded migration to `a6e91c4d8b20`. Existing record counts, Super Admin and `.env` were preserved. Actual release/content/FAQ counts are zero. Previous visualizations were preserved.
+
+**Partially working / pending:** Authenticated manual browser walkthrough remains pending. SDK tools are installed and verified locally; the backend process needs `ANDROID_BUILD_TOOLS_DIR` configured for upload inspection. Download-completion telemetry is unavailable. The existing APK (`0.1.0`, code 1, API 24, 199,015,044 bytes) passed inspection and is explicitly a debug build.
+
+**Publication blockers:** Production signing/package approval and owner authorization remain Phase 8 work. Public distribution defaults to disabled. Privacy/terms stay drafts until reviewed and explicitly approved. These are expected release gates, not claims of a production release. See [operator walkthrough](docs/ADMIN_SETUP.md#phase-6e-release-and-content-management).
+
+**Prior verification:** Antigravity's isolated governance/support checks and eight synthetic chart pairs were reported as automated functional validation by the user. That environment was not recreated, seeded, changed or deleted. Its authenticated manual browser walkthrough remains pending separately; see the checkpoint report for the supplied inventory and scope.
 
 ## Phase 6D
 

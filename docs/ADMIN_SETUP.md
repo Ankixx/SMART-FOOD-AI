@@ -130,3 +130,32 @@ Sign in at `http://localhost:5174` with an existing administrator account. Super
 6. Open **Complaint analytics** and select a date range. Use an authorized test environment with test records for a populated walkthrough. The live database may display empty states. Analysts can cross-check aggregate counts and should receive an access-denied page at `/complaints` and `/reports`.
 
 The support module reuses existing tables at migration `f3b7c2a91d40`. To regenerate the seven aggregate chart pairs, run `backend\.venv\Scripts\python.exe scripts/export_support_results.py` from the repository root. This opens a read-only PostgreSQL snapshot.
+## Phase 6E release and content management
+
+See [checkpoint details and exact API inventory](PHASE6E_CHECKPOINT.md). Local PostgreSQL migration head is `a6e91c4d8b20`; a verified backup preceded migration. The migration preserves records and introduces immutable CMS revisions. Reverting requires restoring a verified backup, not a destructive downgrade.
+
+Only **Super Admin** has `releases:read/write/publish`, `content:read/write/publish`, and `publishing:analytics`. All mutations require the existing administrator bearer, CSRF header/cookie and an expected revision for edits/actions. Uploads send raw APK bytes with `application/vnd.android.package-archive`, not multipart form data. Browser upload progress reaches 100% before SDK inspection finishes.
+
+In Windows PowerShell, configure the trusted SDK directory for the backend process without overwriting `.env`:
+
+```powershell
+cd C:\Users\ASUS\OneDrive\Desktop\SMART-FOOD-AI\backend
+$env:ANDROID_BUILD_TOOLS_DIR = 'C:\Users\ASUS\AppData\Local\Android\Sdk\build-tools\36.0.0'
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+```
+
+Use this command when port 8000 is available; restart an existing owned backend through the normal project launcher instead of running a second listener. Java must be on PATH. The default maximum upload is 250 MiB. SDK metadata/signature checks never execute an uploaded application. Missing configuration/tools return an unavailable response and block publication.
+
+`APK_APPROVED_PACKAGE` and `APK_APPROVED_CERT_SHA256` are deployment-controlled production identities. Leave `ENABLE_PUBLIC_APK_DOWNLOADS=false` until the owner approves public distribution; do not configure a debug certificate as a production identity. A valid signature alone cannot validate a debug build for publication. Phase 8 owns the final signed release. There are no seeded legal pages or published APKs at this checkpoint.
+
+Manual browser walkthrough (pending; use authorized accounts and a test environment for content publication):
+
+1. Sign in at the administrator panel and open **APK releases**. Check empty states, search, status filters and responsive navigation. Create a draft with matching APK version/package metadata. Open its details/history.
+2. Upload a malformed file and confirm a clear rejection with no downloadable file. With the trusted SDK configured, upload the existing debug APK using package `com.smartfood.ai.smartfood_ai`, version `0.1.0`, code `1`. Check progress, size, SHA-256, certificate identity, API 24 and the debug-build indicator. Validate must remain blocked. Do not publish the debug APK or enable public distribution.
+3. Open **Website content**, create a plain-text draft, preview, save another revision and inspect history/audit dates. Draft-only slugs must return 404 from `/api/v1/public/content/{slug}`. Repeat with a Kannada/Hindi entry to check that the saved language is preserved.
+4. In an authorized isolated test environment, publish a non-legal FAQ with the confirmation dialog, verify `/api/v1/public/faqs`, edit its draft, and confirm the public snapshot stays unchanged. Restore an older version as a new draft, then explicitly publish or unpublish it. Stale revisions must return a conflict requiring reload.
+5. Open **Privacy policy** and **Terms and conditions**. Keep real documents in draft until reviewed. The publication dialog requires confirmation of approval and a reference; the API independently requires that reference for every legal publication. No review is implied by entering draft text.
+6. Open **Release analytics**. Cross-check actual stored counts; content with a published snapshot still counts as published while a later draft is edited. Download activity must remain unavailable. Confirm other administrator roles receive access denial, including on direct URLs and API uploads.
+7. Check narrow/mobile layout, keyboard navigation, loading/error messages, refresh/session renewal and logout. Record observed browser results separately from automated API/React test results.
+
+Regenerate actual charts from the repository root with `backend\.venv\Scripts\python.exe scripts/export_publishing_results.py`. This uses a read-only PostgreSQL snapshot and preserves earlier chart folders. Release and content detail pages show the newest 200 history entries/revisions; older revisions remain stored. Download counters are intentionally unavailable because completed transfers are not reliably measured.
