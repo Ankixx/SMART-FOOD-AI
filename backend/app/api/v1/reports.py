@@ -80,6 +80,133 @@ def _normalize_nutrients_from_dict(raw_nutrients: Any) -> list[dict[str, Any]]:
     return items
 
 
+def _optional_report_sections(raw: dict[str, Any], *, include_health: bool) -> dict[str, Any]:
+    sections: dict[str, Any] = {}
+    product_info = {
+        key: raw.get(key)
+        for key in ("brand", "barcode", "category", "nutrition_basis")
+        if raw.get(key) is not None
+    }
+    if product_info:
+        sections["product_information"] = product_info
+
+    sources = raw.get("information_sources") or raw.get("sources")
+    if isinstance(sources, (list, dict, str)):
+        sections["information_sources"] = sources
+    limitations = raw.get("data_limitations") or raw.get("limitations")
+    if isinstance(limitations, list):
+        sections["data_limitations"] = [str(item) for item in limitations]
+
+    comparison = raw.get("comparison")
+    if isinstance(comparison, dict):
+        safe_comparison = {
+            key: comparison.get(key)
+            for key in (
+                "ranking_status",
+                "conclusion",
+                "refusal_reasons",
+                "nutrient_differences",
+                "disclaimer",
+            )
+            if comparison.get(key) is not None
+        }
+        safe_products: list[dict[str, Any]] = []
+        for product in comparison.get("products") or []:
+            if not isinstance(product, dict):
+                continue
+            safe_product = {
+                key: product.get(key)
+                for key in (
+                    "name",
+                    "brand",
+                    "barcode",
+                    "category",
+                    "nutrition_basis",
+                    "completeness_ratio",
+                    "metrics",
+                    "metric_units",
+                    "nutrient_statuses",
+                    "ingredients_text",
+                    "additives",
+                    "explicit_allergens",
+                    "precautionary_allergens",
+                    "sources",
+                    "nova_class",
+                    "nutrition_grade",
+                )
+                if product.get(key) is not None
+            }
+            if include_health:
+                for key in (
+                    "personalized_verdict",
+                    "personalized_explanation",
+                    "personalized_reasons",
+                    "allergy_concerns",
+                    "dietary_conflicts",
+                ):
+                    if product.get(key) is not None:
+                        safe_product[key] = product[key]
+            safe_products.append(safe_product)
+        safe_comparison["products"] = safe_products
+        if include_health:
+            for key in ("recommended_relative_choice", "recommended_for_profile", "goal_fit_explanation"):
+                if comparison.get(key) is not None:
+                    safe_comparison[key] = comparison[key]
+        sections["comparison"] = safe_comparison
+
+    if include_health:
+        family_analysis = raw.get("family_analysis")
+        if isinstance(family_analysis, dict):
+            safe_profiles: list[dict[str, Any]] = []
+            for profile in family_analysis.get("profiles") or []:
+                if not isinstance(profile, dict):
+                    continue
+                safe_profile = {
+                    key: profile.get(key)
+                    for key in (
+                        "profile_label",
+                        "verdict",
+                        "simple_explanation",
+                        "main_reasons",
+                        "dietary_conflicts",
+                        "nutrition_concerns",
+                        "missing_information",
+                        "verification_instructions",
+                    )
+                    if profile.get(key) is not None
+                }
+                safe_profile["allergy_concerns"] = [
+                    {
+                        key: concern.get(key)
+                        for key in ("severity", "declaration_type", "allergen", "reason")
+                        if concern.get(key) is not None
+                    }
+                    for concern in profile.get("allergy_concerns") or []
+                    if isinstance(concern, dict)
+                ]
+                safe_profiles.append(safe_profile)
+            sections["family_analysis"] = {
+                key: family_analysis.get(key)
+                for key in ("overall_verdict", "overall_summary", "profile_count")
+                if family_analysis.get(key) is not None
+            }
+            sections["family_analysis"]["profiles"] = safe_profiles
+        alternatives = raw.get("healthier_alternatives") or raw.get("alternatives")
+        if isinstance(alternatives, dict):
+            alternatives = alternatives.get("alternatives") or []
+        if isinstance(alternatives, list):
+            sections["healthier_alternatives"] = [
+                {
+                    key: item.get(key)
+                    for key in ("name", "brand", "category", "nutrition_basis", "nutrition_grade", "nova_class", "reasons", "source")
+                    if item.get(key) is not None
+                }
+                for item in alternatives
+                if isinstance(item, dict)
+            ]
+    return sections
+
+
 def _build_report_payload_from_scan(
     db: Session,
     scan: Scan,
@@ -176,6 +303,9 @@ def create_report(
             language=payload.language,
             include_health=include_health,
         )
+        report_payload.update(
+            _optional_report_sections(payload.analysis_payload or {}, include_health=include_health)
+        )
     else:
         raw = payload.analysis_payload or {}
         product_name = (payload.product_name or raw.get("product_name") or "").strip()
@@ -196,6 +326,8 @@ def create_report(
             "ingredients_text": raw.get("ingredients_text"),
             "nutrients": _normalize_nutrients_from_dict(raw.get("nutrients")),
             "allergens": raw.get("allergens") or [],
+            "explicit_allergens": raw.get("explicit_allergens") or [],
+            "precautionary_allergens": raw.get("precautionary_allergens") or [],
             "additives": raw.get("additives") or [],
             "ml_predictions": raw.get("ml_predictions")
             or {
@@ -205,7 +337,13 @@ def create_report(
                 "grade_confidence": raw.get("grade_confidence"),
             },
             "recommendation": rec,
+            "family_analysis": raw.get("family_analysis") or rec.get("family_analysis") or {},
+            "comparison": raw.get("comparison") or {},
+            "healthier_alternatives": raw.get("healthier_alternatives") or raw.get("alternatives") or [],
+            "information_sources": raw.get("information_sources") or [raw.get("data_source") or "analysis_payload"],
+            "data_limitations": raw.get("data_limitations") or [],
         }
+        report_payload.update(_optional_report_sections(raw, include_health=include_health))
 
     if include_health:
         hp = db.scalar(select(HealthProfile).where(HealthProfile.user_id == current_user.id))

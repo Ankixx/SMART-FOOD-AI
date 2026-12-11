@@ -60,10 +60,25 @@ def test_health_profile_consent_gate_and_crud(client):
 def test_family_profile_crud_and_idor_isolation(client):
     tok_a = _register_and_token(client, "User A", "usera@example.com", "9444444442")
     tok_b = _register_and_token(client, "User B", "userb@example.com", "9444444443")
+    headers_a = {"Authorization": f"Bearer {tok_a}"}
+    headers_b = {"Authorization": f"Bearer {tok_b}"}
+
+    blocked = client.post(
+        "/api/v1/customer/family-profiles",
+        headers=headers_a,
+        json={"member_name": "Aarav", "relationship_label": "Child", "allergies": ["peanuts"]},
+    )
+    assert blocked.status_code == 403
+    consent = client.put(
+        "/api/v1/customer/consents",
+        headers=headers_a,
+        json={"consent_type": "family_profiles", "granted": True},
+    )
+    assert consent.status_code == 200 and consent.json()["granted"] is True
 
     created = client.post(
         "/api/v1/customer/family-profiles",
-        headers={"Authorization": f"Bearer {tok_a}"},
+        headers=headers_a,
         json={
             "member_name": "Aarav",
             "relationship_label": "Child",
@@ -79,7 +94,7 @@ def test_family_profile_crud_and_idor_isolation(client):
     assert (
         client.patch(
             f"/api/v1/customer/family-profiles/{fid}",
-            headers={"Authorization": f"Bearer {tok_b}"},
+            headers=headers_b,
             json={"age": 9},
         ).status_code
         == 403
@@ -87,7 +102,7 @@ def test_family_profile_crud_and_idor_isolation(client):
     assert (
         client.delete(
             f"/api/v1/customer/family-profiles/{fid}",
-            headers={"Authorization": f"Bearer {tok_b}"},
+            headers=headers_b,
         ).status_code
         == 403
     )

@@ -13,7 +13,42 @@ class FamilyProfilesScreen extends StatefulWidget {
 }
 
 class _FamilyProfilesScreenState extends State<FamilyProfilesScreen> {
+  Future<bool> _ensureConsent() async {
+    if (widget.appState.familyProfilesConsentGranted) return true;
+    final granted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Family profile consent'),
+        content: const Text(
+          'Family profile names, ages, allergies, conditions and dietary preferences are sensitive information. '
+          'Allow SmartFood AI to store and use these details for individual food screening? You can revoke this consent later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Agree and continue'),
+          ),
+        ],
+      ),
+    );
+    if (granted != true) return false;
+    try {
+      await widget.appState.setFamilyProfilesConsent(true);
+      return true;
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return false;
+    }
+  }
+
   Future<void> _openEditor([FamilyProfileModel? existing]) async {
+    if (!await _ensureConsent()) return;
     final nameCtrl = TextEditingController(text: existing?.memberName ?? '');
     final relCtrl = TextEditingController(text: existing?.relationshipLabel ?? 'Child');
     final ageCtrl = TextEditingController(text: existing?.age?.toString() ?? '');
@@ -126,7 +161,11 @@ class _FamilyProfilesScreenState extends State<FamilyProfilesScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: () => widget.appState.selectActiveFamilyProfile(isActive ? null : fp.id),
+                            onPressed: () async {
+                              if (isActive || await _ensureConsent()) {
+                                widget.appState.selectActiveFamilyProfile(isActive ? null : fp.id);
+                              }
+                            },
                             child: Text(isActive ? 'Active' : 'Use'),
                           ),
                           IconButton(

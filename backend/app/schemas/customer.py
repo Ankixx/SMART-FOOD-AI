@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class PrivacyConsentUpdateRequest(BaseModel):
-    consent_type: str = Field(..., pattern="^(health_profile|ai_vision|analytics)$")
+    consent_type: str = Field(..., pattern="^(health_profile|family_profiles|ai_vision|analytics)$")
     granted: bool
 
 

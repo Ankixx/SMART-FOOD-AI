@@ -175,3 +175,28 @@ Before edits, `scripts/backup_project.ps1` created `backups/backup_20261211_2001
 Combined automated regression result: **133 passed** across backend, administrator web, and Flutter; **1 network-dependent backend test deselected**. Targeted results and charts are documented in `docs/PHASE6F_CHECKPOINT.md` and `docs/results/phase6f/`.
 
 No public content/APK, Git push, merge, PostgreSQL write, model retraining, or Phase 7 implementation occurred. Optional administrator 2FA and operational feature flags/monitoring/backup UI remain partial. Production signing/owner approval remain Phase 8 work.
+
+## Physical Android testing preparation — 2026-12-11
+
+Started at clean commit `7b5e71e47728f722e7b774b5ba4423dd4ee9967d` on `integrate/mobile-and-admin`. Backend managed by `scripts/start_smartfood.ps1` is running on `127.0.0.1:8000`; `/api/v1/health/ready` returned `ready` / `connected`, `/api/v1/health` returned `ok`, and `/api/v1/analysis/models` reported both active `v1.0.0` models plus RapidOCR and Tesseract availability. The database checks were read-only. Startup/request logs are in ignored `logs/backend-8000.err.log` and `logs/backend-8000.out.log`.
+
+Flutter 3.50.2 / Dart 3.14.2, Android SDK/build-tools 36.0.0, Java 17 and Android licenses were verified. Flutter doctor reports only missing Visual Studio for Windows desktop builds, which is not an Android blocker. The SDK's `adb.exe` works via its full path; there are no attached Android devices. `adb` is not currently on `PATH`.
+
+Built a new debug APK with `--no-pub` and the observed Wi-Fi API base `http://192.168.29.212:8000/api/v1`. Build completed in 41.6 seconds with a non-blocking Kotlin Gradle Plugin future-compatibility warning from `mobile_scanner` and `share_plus`. Verified APK package `com.smartfood.ai.smartfood_ai`, version `0.1.0` / code `1`, min API 24, target API 36, Android Debug signer using v2 signature, and SHA-256 `382C91351D470407515C1210B0FCFC76317B175EE05DCF5C7C63239405751555`. The Wi-Fi profile is still classified `Public`; its current IPv4 is `192.168.29.212`.
+
+After the user confirmed the trusted local Wi-Fi path and explicitly approved the temporary rule, added only TCP ports 8000 and 8085 on interface `Wi-Fi`, local address `192.168.29.212`, remote subnet `192.168.29.0/24`, Public profile. The Public firewall remains enabled. The API now binds only to `192.168.29.212:8000`; readiness returns `ready` / `connected`. A temporary server binds only to `192.168.29.212:8085` and serves only `/smartfood-ai-debug.apk`; local HEAD and GET returned HTTP 200, a complete 199,015,037-byte download matched the APK SHA-256, and `/` returned 404. The temporary verification copy was removed. The first server iteration logged `ConnectionResetError [WinError 10054]` after the test client closed its keep-alive connection following the completed download. Restarted the temporary server with HTTP/1.0 and `Connection: close`; the repeated complete GET/HEAD passed and final server log had no exception. The direct link is `http://192.168.29.212:8085/smartfood-ai-debug.apk`.
+
+No authorized physical device is connected. The user will download/install through Android Chrome; that installation and phone-side reachability are not yet confirmed. No physical feature test or device logcat is claimed. Remove the one named temporary firewall rule after testing and stop both temporary services. The reproducible sequence, safety constraints, all requested feature checks, and status are in [docs/MOBILE_TESTING_CHECKLIST.md](docs/MOBILE_TESTING_CHECKLIST.md). Preparation results are summarized under `docs/results/mobile-testing/`. The URL in the debug APK is the address observed at build time; recalculate and rebuild if DHCP changes it.
+
+## Enhanced family, comparison and report implementation — 2026-12-11
+
+Preserved the existing branch and pre-enhancement Git bundle. Backend changes reuse `evaluate_purchase_recommendation`, `compare_products_personalized`, `find_personalized_alternatives`, existing family-profile ownership records and ReportLab. No database migration or ML retraining was performed. Family profiles are evaluated independently and allergy-blocked profiles remain visible even when an overall comparison has a safer product.
+
+- Offline backend: 101 passed, 1 live-network test deselected, 2 warnings.
+- Critical product/recommendation/support suite: 19 passed.
+- Flutter: 13/13 tests passed; analysis has 0 errors and 0 warnings.
+- Administrator: lint passed, 20/20 tests passed, Vite build passed.
+- Enhanced PDF smoke: valid PDF, 6,196 bytes.
+- One final debug APK: 199,027,892 bytes, Android v2 signature verified, SHA-256 `87CCC696D8261EE4434ACEA8DF09510FBC4C8CAE6B897B52D290CCE7CD2B1D12`.
+
+The temporary APK download server and named firewall rule used for earlier wireless preparation were stopped/removed; Windows Firewall remains enabled. No physical-device feature testing is claimed. The new implementation is documented in [docs/ENHANCED_MOBILE_CHECKPOINT.md](docs/ENHANCED_MOBILE_CHECKPOINT.md) and [docs/results/enhancements/snapshot.json](docs/results/enhancements/snapshot.json).

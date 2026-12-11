@@ -126,7 +126,7 @@ class PrivacyConsent(Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    consent_type: Mapped[str] = mapped_column(String(64), nullable=False)  # health_profile | ai_vision | analytics
+    consent_type: Mapped[str] = mapped_column(String(64), nullable=False)  # health_profile | family_profiles | ai_vision | analytics
     granted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

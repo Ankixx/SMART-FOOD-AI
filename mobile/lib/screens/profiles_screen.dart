@@ -23,6 +23,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   String? _error;
 
   bool _healthConsent = false;
+  bool _familyConsent = false;
   final _ageCtrl = TextEditingController();
   final _weightCtrl = TextEditingController();
   final _heightCtrl = TextEditingController();
@@ -64,6 +65,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       final consents = await _service.getConsents();
       final hpConsent = consents.where((c) => c.consentType == 'health_profile').firstOrNull;
       _healthConsent = hpConsent?.granted ?? false;
+      final familyConsent = consents.where((c) => c.consentType == 'family_profiles').firstOrNull;
+      _familyConsent = familyConsent?.granted ?? false;
 
       final hp = await _service.getHealthProfile();
       if (hp != null) {
@@ -103,6 +106,52 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     }
   }
 
+  Future<void> _toggleFamilyConsent(bool value) async {
+    setState(() => _saving = true);
+    try {
+      await widget.appState.setFamilyProfilesConsent(value);
+      if (mounted) setState(() => _familyConsent = value);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              value
+                  ? 'Family profile consent granted.'
+                  : 'Family profile consent revoked. Stored profiles are retained but no longer used for family screening.',
+            ),
+          ),
+        );
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<bool> _ensureFamilyConsent() async {
+    if (_familyConsent) return true;
+    final granted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Family profile consent'),
+        content: const Text(
+          'Family profile names, ages, allergies, conditions and dietary preferences are sensitive information. '
+          'Allow SmartFood AI to store and use these details for individual food screening?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Agree and continue')),
+        ],
+      ),
+    );
+    if (granted != true) return false;
+    await _toggleFamilyConsent(true);
+    return _familyConsent;
+  }
+
   Future<void> _saveHealthProfile() async {
     if (!_healthConsent) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -138,6 +187,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   Future<void> _openFamilyDialog({FamilyProfileModel? existing}) async {
+    if (!await _ensureFamilyConsent()) return;
     final nameCtrl = TextEditingController(text: existing?.memberName ?? '');
     final relCtrl = TextEditingController(text: existing?.relationshipLabel ?? '');
     final ageCtrl = TextEditingController(text: existing?.age?.toString() ?? '');
@@ -392,6 +442,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Family Profile Consent'),
+                        subtitle: const Text('Allow storage and screening of family members’ ages, allergies, conditions and dietary preferences.'),
+                        value: _familyConsent,
+                        onChanged: _saving ? null : _toggleFamilyConsent,
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [

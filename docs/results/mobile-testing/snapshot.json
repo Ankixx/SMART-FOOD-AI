@@ -1,0 +1,120 @@
+{
+  "date": "2026-12-11",
+  "checkpoint": {
+    "branch": "integrate/mobile-and-admin",
+    "commit": "7b5e71e47728f722e7b774b5ba4423dd4ee9967d"
+  },
+  "backend": {
+    "base_url": "http://192.168.29.212:8000/api/v1",
+    "bind_address": "192.168.29.212",
+    "readiness": "ready",
+    "database": "connected",
+    "health": "ok",
+    "database_access": "read-only",
+    "logs": [
+      "logs/backend-8000.err.log",
+      "logs/backend-8000.out.log"
+    ]
+  },
+  "ocr": {
+    "rapidocr_paddle_ppocrv4": true,
+    "tesseract_binary": true,
+    "tesseract_version": "5.5.3.20260724"
+  },
+  "models": {
+    "nova_tfidf_logreg": {
+      "version": "v1.0.0",
+      "active": true
+    },
+    "nutrition_rf": {
+      "version": "v1.0.0",
+      "active": true
+    }
+  },
+  "toolchain": {
+    "flutter": "3.50.2",
+    "dart": "3.14.2",
+    "android_sdk": "36.0.0",
+    "build_tools": "36.0.0",
+    "java": "17.0.21.1",
+    "android_licenses": "accepted"
+  },
+  "apk": {
+    "path": "mobile/build/app/outputs/flutter-apk/app-debug.apk",
+    "bytes": 199015037,
+    "sha256": "382C91351D470407515C1210B0FCFC76317B175EE05DCF5C7C63239405751555",
+    "package": "com.smartfood.ai.smartfood_ai",
+    "version_name": "0.1.0",
+    "version_code": 1,
+    "min_sdk": 24,
+    "target_sdk": 36,
+    "signature_verified": true,
+    "signature_scheme": "v2",
+    "signer": "Android Debug",
+    "api_base_url_embedded": "http://192.168.29.212:8000/api/v1"
+  },
+  "download_server": {
+    "url": "http://192.168.29.212:8085/smartfood-ai-debug.apk",
+    "bind_address": "192.168.29.212",
+    "port": 8085,
+    "allowed_path_only": "/smartfood-ai-debug.apk",
+    "head_status_laptop": 200,
+    "content_type": "application/vnd.android.package-archive",
+    "content_length": 199015037,
+    "non_apk_root_status": 404,
+    "get_status_laptop": 200,
+    "download_bytes_laptop": 199015037,
+    "download_sha256_matches_apk": true,
+    "verification_copy_removed": true,
+    "http_protocol": "HTTP/1.0; Connection: close"
+  },
+  "firewall_rule": {
+    "name": "SmartFoodMobileTesting20261211",
+    "enabled": true,
+    "firewall_still_enabled": true,
+    "profile": "Public",
+    "interface": "Wi-Fi",
+    "local_address": "192.168.29.212",
+    "local_tcp_ports": [
+      8000,
+      8085
+    ],
+    "remote_subnet": "192.168.29.0/24",
+    "user_approved": true,
+    "remove_after_testing": true
+  },
+  "network": {
+    "wifi_ipv4": "192.168.29.212",
+    "prefix_length": 24,
+    "windows_category": "Public",
+    "phone_health_request": "not tested",
+    "phone_download": "not tested"
+  },
+  "device": {
+    "adb_authorized_devices": 0,
+    "physical_install": "pending user download/install"
+  },
+  "physical_testing": {
+    "started": false,
+    "features_completed": [],
+    "logcat_captured": false
+  },
+  "diagnostics": [
+    "Bare adb command was not on PATH; SDK platform-tools adb.exe was used.",
+    "No phone or emulator was listed by adb devices.",
+    "Flutter doctor reported Visual Studio missing for Windows desktop builds only; Android check passed.",
+    "Gradle reported a future KGP compatibility warning for mobile_scanner and share_plus; build succeeded.",
+    "Initial full download completed with HTTP 200 and matching SHA-256, then logged ConnectionResetError WinError 10054 during keep-alive read after the client closed; restarted with Connection: close and repeated GET/HEAD passed without an exception."
+  ],
+  "status_visual": {
+    "Git checkpoint and source tree": "VERIFIED",
+    "Backend + PostgreSQL readiness (laptop LAN URL)": "LAPTOP VERIFIED",
+    "Active ML models + OCR engines": "VERIFIED",
+    "Flutter / Android SDK / Java toolchain": "VERIFIED",
+    "Fresh APK / signature / metadata / checksum / API URL": "VERIFIED",
+    "Temporary firewall rule: approved interface/subnet/ports": "ACTIVE ? TEMPORARY",
+    "APK-only server: full GET hash match; non-APK route 404": "LAPTOP VERIFIED",
+    "Phone opens backend health and APK link": "PENDING PHONE",
+    "APK installation and physical feature tests/logcat": "PENDING PHONE"
+  }
+}

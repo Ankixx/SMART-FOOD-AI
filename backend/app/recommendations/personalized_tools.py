@@ -20,55 +20,61 @@ _VERDICT_PRIORITY = {
 def compare_products_personalized(
     products: list[dict[str, Any]],
     profile: dict[str, Any] | None = None,
+    family_profiles: list[dict[str, Any]] | None = None,
     db: Session | None = None,
 ) -> dict[str, Any]:
-    """Compare 2-4 products fairly while scoring each against the customer's profile & goals."""
+    """Compare products using recorded measurements and the actual recommendation verdicts."""
     base_comp = compare_products_fairly(products)
     evaluations = [evaluate_purchase_recommendation(prod, profile=profile, db=db) for prod in products]
-    eval_by_name = {
-        (prod.get("name") or f"Product {idx}"): ev for idx, (prod, ev) in enumerate(zip(products, evaluations))
-    }
-
     goals = {
         str(g).strip().lower().replace("-", "_").replace(" ", "_")
         for g in (profile or {}).get("health_goals") or []
     }
 
     enriched_rows: list[dict[str, Any]] = []
-    for row in base_comp["products"]:
-        ev = eval_by_name.get(row["name"], {})
+    for row, ev in zip(base_comp["products"], evaluations):
         verdict = ev.get("verdict", RecommendationVerdict.VERIFY_BEFORE_BUYING.value)
         metrics = row.get("metrics") or {}
 
         goal_notes: list[str] = []
-        goal_bonus = 0.0
         if "high_protein" in goals and metrics.get("protein_g") is not None:
-            goal_bonus += min(float(metrics["protein_g"]), 30.0) * 0.6
-            goal_notes.append(f"Protein: {metrics['protein_g']}g")
+            goal_notes.append(f"Protein measured at {metrics['protein_g']}g")
         if "high_fibre" in goals and metrics.get("fibre_g") is not None:
-            goal_bonus += min(float(metrics["fibre_g"]), 15.0) * 1.0
-            goal_notes.append(f"Fibre: {metrics['fibre_g']}g")
+            goal_notes.append(f"Fibre measured at {metrics['fibre_g']}g")
         if "reduce_sugar" in goals and metrics.get("total_sugars_g") is not None:
-            goal_bonus -= min(float(metrics["total_sugars_g"]), 50.0) * 0.5
-            goal_notes.append(f"Sugars: {metrics['total_sugars_g']}g")
+            goal_notes.append(f"Total sugar measured at {metrics['total_sugars_g']}g")
         if "lower_sodium" in goals and metrics.get("sodium_mg") is not None:
-            goal_bonus -= min(float(metrics["sodium_mg"]) / 100.0, 20.0) * 0.6
-            goal_notes.append(f"Sodium: {metrics['sodium_mg']}mg")
+            goal_notes.append(f"Sodium measured at {metrics['sodium_mg']}mg")
 
-        personalized_score = None
-        if base_comp["ranking_status"] == "ranked" and row.get("screening_score") is not None:
-            verdict_weight = _VERDICT_PRIORITY.get(verdict, 1) * 100.0
-            personalized_score = round(verdict_weight + float(row["screening_score"]) + goal_bonus, 2)
+        family_evaluations: list[dict[str, Any]] = []
+        product_payload = next(
+            (prod for prod in products if (prod.get("name") or "") == row["name"]),
+            {},
+        )
+        for index, family_profile in enumerate(family_profiles or []):
+            family_ev = evaluate_purchase_recommendation(
+                product_payload,
+                profile=family_profile,
+                db=db,
+            )
+            family_evaluations.append({
+                "profile_label": family_profile.get("profile_label") or f"Family member {index + 1}",
+                "verdict": family_ev.get("verdict"),
+                "allergy_concerns": family_ev.get("allergy_concerns", []),
+                "dietary_conflicts": family_ev.get("dietary_conflicts", []),
+                "nutrition_concerns": family_ev.get("nutrition_concerns", []),
+            })
 
         enriched_rows.append(
             {
                 **row,
                 "personalized_verdict": verdict,
+                "personalized_explanation": ev.get("simple_explanation"),
                 "personalized_reasons": ev.get("main_reasons", []),
                 "allergy_concerns": ev.get("allergy_concerns", []),
                 "dietary_conflicts": ev.get("dietary_conflicts", []),
                 "goal_notes": goal_notes,
-                "personalized_score": personalized_score,
+                "family_evaluations": family_evaluations,
             }
         )
 
@@ -77,32 +83,100 @@ def compare_products_personalized(
             **base_comp,
             "products": enriched_rows,
             "recommended_for_profile": None,
-            "goal_fit_explanation": "Ranking refused because products have incompatible measurement bases or incomplete nutrition data.",
+            "goal_fit_explanation": base_comp["conclusion"],
+            "family_suitability": {
+                "profiles_evaluated": len(family_profiles or []),
+                "status": "unverified",
+                "blocking_profiles": [],
+                "summary": "Family suitability cannot be ranked because the products are incompatible or incomplete.",
+            },
         }
 
-    ranked = sorted(enriched_rows, key=lambda r: r["personalized_score"] or -999, reverse=True)
-    best = ranked[0]
-    if _VERDICT_PRIORITY.get(best["personalized_verdict"], 0) <= 1:
-        best_pick = None
-        fit_explanation = (
-            "None of the compared products is suitable for the selected profile due to allergy or dietary conflicts."
+    eligible = [
+        row for row in enriched_rows
+        if not row["allergy_concerns"]
+        and row["personalized_verdict"] != RecommendationVerdict.AVOID_BUYING.value
+        and not any(
+            item["verdict"] == RecommendationVerdict.AVOID_BUYING.value
+            or bool(item["allergy_concerns"])
+            for item in row["family_evaluations"]
         )
+    ]
+    best_pick: str | None = None
+    if not eligible:
+        fit_explanation = "None of the compared products is suitable for the selected profile because all have allergy warnings or an avoid verdict."
     else:
-        best_pick = best["name"]
-        fit_explanation = (
-            f"'{best_pick}' best fits the selected profile ({best['personalized_verdict']}) "
-            f"with screening score {best['screening_score']}."
+        best_priority = max(_VERDICT_PRIORITY.get(row["personalized_verdict"], 0) for row in eligible)
+        best_rows = [
+            row for row in eligible
+            if _VERDICT_PRIORITY.get(row["personalized_verdict"], 0) == best_priority
+        ]
+        if len(best_rows) == 1 and best_priority > _VERDICT_PRIORITY[RecommendationVerdict.VERIFY_BEFORE_BUYING.value]:
+            best_pick = best_rows[0]["name"]
+        elif len(best_rows) > 1:
+            generic_pick = base_comp.get("recommended_relative_choice")
+            if generic_pick and any(row["name"] == generic_pick for row in best_rows):
+                best_pick = generic_pick
+        if best_pick:
+            best = next(row for row in enriched_rows if row["name"] == best_pick)
+            fit_explanation = (
+                f"{best_pick} has the strongest available recommendation verdict for this profile "
+                f"({best['personalized_verdict']}) without a detected allergy warning."
+            )
+            if best["goal_notes"]:
+                fit_explanation += " Relevant recorded measurements: " + "; ".join(best["goal_notes"]) + "."
+        else:
+            fit_explanation = "No single product is clearly better for this profile; review the verdicts and measured trade-offs."
+
+        chosen_row = next(
+            (row for row in enriched_rows if row["name"] == best_pick),
+            None,
         )
-        if best["goal_notes"]:
-            fit_explanation += f" Goal metrics: {', '.join(best['goal_notes'])}."
+        blocking_profiles = sorted({
+            item["profile_label"]
+            for item in (chosen_row or {}).get("family_evaluations", [])
+            if item["verdict"] == RecommendationVerdict.AVOID_BUYING.value
+            or bool(item["allergy_concerns"])
+        }) if chosen_row else sorted({
+            item["profile_label"]
+            for row in enriched_rows
+            for item in row["family_evaluations"]
+            if item["verdict"] == RecommendationVerdict.AVOID_BUYING.value
+            or bool(item["allergy_concerns"])
+        })
+        family_status = "unsuitable" if blocking_profiles else (
+            "needs_caution"
+            if any(
+                item["verdict"] in {
+                    RecommendationVerdict.BUY_WITH_CAUTION.value,
+                    RecommendationVerdict.VERIFY_BEFORE_BUYING.value,
+                }
+                for row in enriched_rows
+                for item in row["family_evaluations"]
+            )
+            else "suitable"
+        )
 
     return {
         "ranking_status": base_comp["ranking_status"],
         "refusal_reasons": base_comp["refusal_reasons"],
         "recommended_relative_choice": best_pick,
         "recommended_for_profile": best_pick,
+        "conclusion": fit_explanation,
         "goal_fit_explanation": fit_explanation,
-        "products": ranked,
+        "nutrient_differences": base_comp["nutrient_differences"],
+        "products": enriched_rows,
+        "family_suitability": {
+            "profiles_evaluated": len(family_profiles or []),
+            "best_product": best_pick,
+            "status": family_status,
+            "blocking_profiles": blocking_profiles,
+            "summary": (
+                "No compared product is suitable for the whole family because an allergy or dietary conflict was found."
+                if blocking_profiles
+                else "No direct allergy or dietary conflict was found in the evaluated family profiles."
+            ),
+        },
         "disclaimer": base_comp["disclaimer"],
     }
 
@@ -111,6 +185,7 @@ def find_personalized_alternatives(
     db: Session,
     target_product: dict[str, Any],
     profile: dict[str, Any] | None = None,
+    family_profiles: list[dict[str, Any]] | None = None,
     limit: int = 5,
     include_live_off: bool = True,
 ) -> dict[str, Any]:
@@ -155,24 +230,50 @@ def find_personalized_alternatives(
 
         c_eval = evaluate_purchase_recommendation(cand, profile=profile, db=db)
         c_priority = _VERDICT_PRIORITY.get(c_eval["verdict"], 1)
-        if c_eval["verdict"] == RecommendationVerdict.AVOID_BUYING.value:
-            # Never recommend an alternative that triggers the user's allergy or diet restriction
+        if c_eval["verdict"] == RecommendationVerdict.AVOID_BUYING.value or c_eval["allergy_concerns"]:
+            continue
+        family_suitability: list[dict[str, Any]] = []
+        for index, family_profile in enumerate(family_profiles or []):
+            family_ev = evaluate_purchase_recommendation(cand, profile=family_profile, db=db)
+            if (
+                family_ev["verdict"] == RecommendationVerdict.AVOID_BUYING.value
+                or family_ev.get("allergy_concerns")
+            ):
+                family_suitability = []
+                break
+            family_suitability.append({
+                "profile_label": family_profile.get("profile_label") or f"Family member {index + 1}",
+                "verdict": family_ev["verdict"],
+            })
+        if family_profiles and not family_suitability:
             continue
 
         c_nutr = (cand.get("nutrition") or {}).get("nutrients") or {}
         c_sugars = (c_nutr.get("total_sugars_g") or {}).get("value")
+        c_added_sugars = (c_nutr.get("added_sugars_g") or {}).get("value")
         c_sat = (c_nutr.get("saturated_fat_g") or {}).get("value")
         c_sodium = (c_nutr.get("sodium_mg") or {}).get("value")
+        c_fibre = (c_nutr.get("fibre_g") or {}).get("value")
+        c_protein = (c_nutr.get("protein_g") or {}).get("value")
+        t_added_sugars = (t_nutr.get("added_sugars_g") or {}).get("value")
+        t_fibre = (t_nutr.get("fibre_g") or {}).get("value")
+        t_protein = (t_nutr.get("protein_g") or {}).get("value")
 
         reasons: list[str] = []
         if c_priority > t_priority:
             reasons.append(f"Better personalized verdict ({c_eval['verdict']} vs {t_eval['verdict']})")
         if c_sugars is not None and t_sugars is not None and c_sugars < t_sugars - 1.0:
             reasons.append(f"Lower sugars ({c_sugars}g vs {t_sugars}g)")
+        if c_added_sugars is not None and t_added_sugars is not None and c_added_sugars < t_added_sugars:
+            reasons.append(f"Lower added sugar ({c_added_sugars}g vs {t_added_sugars}g)")
         if c_sat is not None and t_sat is not None and c_sat < t_sat - 0.5:
             reasons.append(f"Lower saturated fat ({c_sat}g vs {t_sat}g)")
         if c_sodium is not None and t_sodium is not None and c_sodium < t_sodium - 30.0:
             reasons.append(f"Lower sodium ({c_sodium}mg vs {t_sodium}mg)")
+        if c_fibre is not None and t_fibre is not None and c_fibre > t_fibre:
+            reasons.append(f"Higher fibre ({c_fibre}g vs {t_fibre}g)")
+        if c_protein is not None and t_protein is not None and c_protein > t_protein:
+            reasons.append(f"Higher protein ({c_protein}g vs {t_protein}g)")
 
         if reasons:
             suitable.append(
@@ -187,6 +288,17 @@ def find_personalized_alternatives(
                     "personalized_verdict": c_eval["verdict"],
                     "nutrition_grade": ((cand.get("ml_predictions") or {}).get("nutrition_grade") or {}).get("grade"),
                     "nova_class": ((cand.get("ml_predictions") or {}).get("nova") or {}).get("nova_class"),
+                    "metrics": {
+                        key: (entry or {}).get("value")
+                        for key, entry in c_nutr.items()
+                    },
+                    "ingredients_text": cand.get("ingredients_text"),
+                    "allergens": [
+                        a.get("name")
+                        for a in (cand.get("explicit_allergens") or [])
+                        if a.get("name")
+                    ],
+                    "family_suitability": family_suitability,
                     "reasons": reasons,
                     "source": (cand.get("source_metadata") or {}).get("source"),
                 }

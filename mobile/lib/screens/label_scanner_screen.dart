@@ -12,6 +12,7 @@ class LabelScannerScreen extends StatefulWidget {
   final String? initialBarcode;
   final bool startWithGallery;
   final bool startManualMode;
+  final void Function(Map<String, dynamic> product)? onComparisonProduct;
 
   const LabelScannerScreen({
     super.key,
@@ -19,6 +20,7 @@ class LabelScannerScreen extends StatefulWidget {
     this.initialBarcode,
     this.startWithGallery = false,
     this.startManualMode = false,
+    this.onComparisonProduct,
   });
 
   @override
@@ -43,7 +45,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
     super.initState();
     _barcodeCtrl.text = widget.initialBarcode ?? '';
     if (widget.startWithGallery) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _pickImage(ImageSource.gallery));
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _pickImage(ImageSource.gallery));
     }
   }
 
@@ -66,7 +69,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Unable to access camera or gallery.');
+      if (mounted)
+        setState(() => _error = 'Unable to access camera or gallery.');
     }
   }
 
@@ -107,7 +111,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
 
   Future<void> _submitCorrectedOrManual() async {
     if (_ingCtrl.text.trim().isEmpty && _nutrCtrl.text.trim().isEmpty) {
-      setState(() => _error = 'Enter or scan ingredients or nutrition text first.');
+      setState(
+          () => _error = 'Enter or scan ingredients or nutrition text first.');
       return;
     }
     setState(() {
@@ -122,23 +127,37 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
         final fused = await widget.appState.api.postJson('/products/fuse', {
           'barcode': barcode,
           'ocr_source': {
-            'name': _nameCtrl.text.trim().isEmpty ? null : _nameCtrl.text.trim(),
+            'name':
+                _nameCtrl.text.trim().isEmpty ? null : _nameCtrl.text.trim(),
             'ingredients_text': _ingCtrl.text.trim(),
             'nutrition_text': _nutrCtrl.text.trim(),
           },
         });
         productPayload = fused['product'] as Map<String, dynamic>;
       } else {
-        productPayload = await widget.appState.api.postJson('/analysis/label-text', {
-          'product_name': _nameCtrl.text.trim().isEmpty ? 'Manual / OCR Label' : _nameCtrl.text.trim(),
+        productPayload =
+            await widget.appState.api.postJson('/analysis/label-text', {
+          'product_name': _nameCtrl.text.trim().isEmpty
+              ? 'Manual / OCR Label'
+              : _nameCtrl.text.trim(),
           'ingredients_text': _ingCtrl.text.trim(),
           'nutrition_text': _nutrCtrl.text.trim(),
-          'source': _rawOcrPreserved != null ? 'ocr_user_corrected' : 'manual_entry',
-          'default_status': _rawOcrPreserved != null ? 'provisional_ocr' : 'verified',
+          'source':
+              _rawOcrPreserved != null ? 'ocr_user_corrected' : 'manual_entry',
+          'default_status':
+              _rawOcrPreserved != null ? 'provisional_ocr' : 'verified',
         });
       }
 
-      final rec = await widget.appState.api.postJson('/recommendations/evaluate', {
+      if (widget.onComparisonProduct != null) {
+        if (!mounted) return;
+        widget.onComparisonProduct!(productPayload);
+        Navigator.of(context).pop();
+        return;
+      }
+
+      final rec =
+          await widget.appState.api.postJson('/recommendations/evaluate', {
         'product_payload': productPayload,
         if (widget.appState.activeScreeningProfileMap != null)
           'profile': widget.appState.activeScreeningProfileMap,
@@ -168,7 +187,9 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.startManualMode ? 'Manual Label Entry' : 'Food Label Scanner'),
+        title: Text(widget.startManualMode
+            ? 'Manual Label Entry'
+            : 'Food Label Scanner'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -178,7 +199,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _loading ? null : () => _pickImage(ImageSource.camera),
+                    onPressed:
+                        _loading ? null : () => _pickImage(ImageSource.camera),
                     icon: const Icon(Icons.camera_alt_outlined),
                     label: const Text('Camera'),
                   ),
@@ -186,7 +208,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _loading ? null : () => _pickImage(ImageSource.gallery),
+                    onPressed:
+                        _loading ? null : () => _pickImage(ImageSource.gallery),
                     icon: const Icon(Icons.photo_library_outlined),
                     label: const Text('Gallery'),
                   ),
@@ -197,20 +220,25 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
             if (_selectedImage != null) ...[
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: Image.file(_selectedImage!, height: 200, fit: BoxFit.cover),
+                child:
+                    Image.file(_selectedImage!, height: 200, fit: BoxFit.cover),
               ),
               const SizedBox(height: 8),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _visionConsent,
                 onChanged: (v) => setState(() => _visionConsent = v ?? false),
-                title: const Text('Allow optional AI Vision fallback (requires explicit consent)'),
-                subtitle: const Text('When unchecked, analysis uses local OpenCV + RapidOCR/Tesseract only.'),
+                title: const Text(
+                    'Allow optional AI Vision fallback (requires explicit consent)'),
+                subtitle: const Text(
+                    'When unchecked, analysis uses local OpenCV + RapidOCR/Tesseract only.'),
               ),
               FilledButton.icon(
                 onPressed: _loading ? null : _runOcrUpload,
                 icon: const Icon(Icons.text_snippet_outlined),
-                label: Text(_loading ? 'Extracting Label Text...' : 'Run OCR Extraction'),
+                label: Text(_loading
+                    ? 'Extracting Label Text...'
+                    : 'Run OCR Extraction'),
               ),
               const SizedBox(height: 12),
             ],
@@ -235,13 +263,15 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(labelText: 'Product Name (optional)'),
+            decoration:
+                const InputDecoration(labelText: 'Product Name (optional)'),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _barcodeCtrl,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Barcode for Data Fusion (optional)'),
+            decoration: const InputDecoration(
+                labelText: 'Barcode for Data Fusion (optional)'),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -249,7 +279,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
             maxLines: 4,
             decoration: const InputDecoration(
               labelText: 'Ingredients Text (verify or correct OCR)',
-              hintText: 'e.g. Wheat Flour, Sugar, Palm Oil, Milk Solids, INS 322',
+              hintText:
+                  'e.g. Wheat Flour, Sugar, Palm Oil, Milk Solids, INS 322',
             ),
           ),
           const SizedBox(height: 12),
@@ -258,7 +289,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
             maxLines: 4,
             decoration: const InputDecoration(
               labelText: 'Nutrition Table Text (per 100g / 100ml / serving)',
-              hintText: 'e.g. Per 100g: Energy 460 kcal, Total Sugars 25g, Saturated Fat 9g, Sodium 210mg',
+              hintText:
+                  'e.g. Per 100g: Energy 460 kcal, Total Sugars 25g, Saturated Fat 9g, Sodium 210mg',
             ),
           ),
           const SizedBox(height: 18),

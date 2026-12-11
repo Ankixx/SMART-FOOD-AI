@@ -75,3 +75,19 @@ Phase 6F ran the backend offline regression (**100 passed, 1 network-dependent t
 - Security verification coverage: [PNG](phase6f/security_verification.png) · [SVG](phase6f/security_verification.svg)
 - Evidence snapshot: [snapshot.json](phase6f/snapshot.json)
 - Full scope, exact commands, browser checks and remaining blockers: [Phase 6F checkpoint](../PHASE6F_CHECKPOINT.md)
+
+## Physical Android testing preparation
+
+The fresh debug APK and local backend/toolchain checks are verified, but no physical device is connected and no handset test has been performed. Windows still classifies Wi-Fi as Public. After explicit user approval, a temporary rule now permits only TCP 8000/8085 on the Wi-Fi interface from `192.168.29.0/24`; the firewall remains enabled. The API and APK server are bound only to the current Wi-Fi address. Phone-side reachability remains pending, and the temporary rule must be removed after testing.
+
+- Feature-by-feature checklist: [MOBILE_TESTING_CHECKLIST.md](../MOBILE_TESTING_CHECKLIST.md)
+- Preparation status: [PNG](mobile-testing/preparation_status.png) · [SVG](mobile-testing/preparation_status.svg)
+- Machine-readable evidence: [snapshot.json](mobile-testing/snapshot.json)
+
+## Enhanced family, comparison and report verification
+
+Automated backend, Flutter and administrator regressions passed for the enhanced family/comparison/report implementation. The final debug APK was built once and signature-verified; physical-device feature testing remains separate and pending.
+
+- Verification chart: [PNG](enhancements/enhancement_results.png) · [SVG](enhancements/enhancement_results.svg)
+- Evidence snapshot: [snapshot.json](enhancements/snapshot.json)
+- Implementation checkpoint: [ENHANCED_MOBILE_CHECKPOINT.md](../ENHANCED_MOBILE_CHECKPOINT.md)

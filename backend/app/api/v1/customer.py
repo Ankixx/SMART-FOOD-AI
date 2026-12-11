@@ -63,6 +63,21 @@ def _family_out(fp: FamilyProfile) -> FamilyProfileOut:
     )
 
 
+def _require_family_profile_consent(db: Session, user_id: uuid.UUID) -> None:
+    consent = db.scalar(
+        select(PrivacyConsent).where(
+            PrivacyConsent.user_id == user_id,
+            PrivacyConsent.consent_type == "family_profiles",
+            PrivacyConsent.granted.is_(True),
+        )
+    )
+    if consent is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Explicit consent ('family_profiles') is required before storing or updating family health data.",
+        )
+
+
 @router.get("/i18n/{lang}", summary="Retrieve localized verdict, disclaimer, and UI strings (en, kn, hi)")
 def get_localization_bundle(lang: str) -> dict[str, Any]:
     return get_i18n_bundle(lang)
@@ -76,7 +91,7 @@ def list_consents(
     rows = db.scalars(select(PrivacyConsent).where(PrivacyConsent.user_id == current_user.id)).all()
     by_type = {r.consent_type: r for r in rows}
     out: list[PrivacyConsentOut] = []
-    for ctype in ("health_profile", "ai_vision", "analytics"):
+    for ctype in ("health_profile", "family_profiles", "ai_vision", "analytics"):
         if ctype in by_type:
             out.append(_consent_out(by_type[ctype]))
         else:
@@ -221,6 +236,7 @@ def create_family_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> FamilyProfileOut:
+    _require_family_profile_consent(db, current_user.id)
     fp = FamilyProfile(
         owner_user_id=current_user.id,
         member_name=payload.member_name.strip(),
@@ -250,6 +266,7 @@ def update_family_profile(
     if fp.owner_user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Access denied to another user's family profile.")
 
+    _require_family_profile_consent(db, current_user.id)
     for field in ("member_name", "relationship_label", "age", "conditions", "allergies", "dietary_preferences", "health_goals"):
         val = getattr(payload, field)
         if val is not None:

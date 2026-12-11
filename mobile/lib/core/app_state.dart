@@ -56,6 +56,7 @@ class AppState extends ChangeNotifier {
   String _languageCode = 'en';
   HealthProfileModel? _healthProfile;
   List<FamilyProfileModel> _familyProfiles = const [];
+  bool _familyProfilesConsentGranted = false;
   String? _activeFamilyProfileId; // null means personal profile
   String? _selectedProfileLabel;
   List<Map<String, dynamic>> _recentScans = const [];
@@ -104,6 +105,7 @@ class AppState extends ChangeNotifier {
 
   HealthProfileModel? get healthProfile => _healthProfile;
   List<FamilyProfileModel> get familyProfiles => _familyProfiles;
+  bool get familyProfilesConsentGranted => _familyProfilesConsentGranted;
   String? get activeFamilyProfileId => _activeFamilyProfileId;
   List<Map<String, dynamic>> get recentScans => _recentScans;
 
@@ -124,7 +126,9 @@ class AppState extends ChangeNotifier {
 
   Map<String, dynamic>? get activeScreeningProfileMap {
     final fam = activeFamilyProfile;
-    if (fam != null) return fam.toScreeningMap();
+    if (fam != null) {
+      return _familyProfilesConsentGranted ? fam.toScreeningMap() : null;
+    }
     if (_healthProfile != null) return _healthProfile!.toScreeningMap(_user?.name ?? 'Personal');
     return null;
   }
@@ -152,6 +156,7 @@ class AppState extends ChangeNotifier {
       if (_accessToken != null) {
         final me = await api.getJson('/auth/me', authenticated: true);
         _user = CustomerUser.fromJson(me);
+        await loadCustomerContext();
       }
     } catch (_) {
       await _clearSessionTokens();
@@ -296,6 +301,18 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
 
     try {
+      final consents = await api.getList('/customer/consents', authenticated: true);
+      _familyProfilesConsentGranted = consents.any(
+        (item) =>
+            item is Map<String, dynamic> &&
+            item['consent_type'] == 'family_profiles' &&
+            item['granted'] == true,
+      );
+    } catch (_) {
+      _familyProfilesConsentGranted = false;
+    }
+
+    try {
       final hist = await api.getList('/recommendations/history', authenticated: true);
       _recentScans = hist.whereType<Map<String, dynamic>>().toList();
     } catch (_) {}
@@ -326,6 +343,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setFamilyProfilesConsent(bool granted) async {
+    final result = await api.putJson(
+      '/customer/consents',
+      {'consent_type': 'family_profiles', 'granted': granted},
+      authenticated: true,
+    );
+    _familyProfilesConsentGranted = result['granted'] == true;
+    notifyListeners();
+  }
+
   Future<void> updateFamilyProfile(String id, Map<String, dynamic> payload) async {
     final res = await api.patchJson('/customer/family-profiles/$id', payload);
     final updated = FamilyProfileModel.fromJson(res);
@@ -346,6 +373,7 @@ class AppState extends ChangeNotifier {
     _user = null;
     _healthProfile = null;
     _familyProfiles = const [];
+    _familyProfilesConsentGranted = false;
     _activeFamilyProfileId = null;
     _recentScans = const [];
     await _tokenStore.delete(_kAccessKey);

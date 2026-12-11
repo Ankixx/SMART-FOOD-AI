@@ -19,6 +19,7 @@ from app.db.models import (
     RecommendationVerdict,
     Scan,
     User,
+    UserRole,
 )
 from app.db.session import get_db
 from app.recommendations.assistant import answer_food_question
@@ -122,10 +123,44 @@ def _resolve_compare_list(
     return resolved
 
 
+def _owned_consented_family_profiles(
+    db: Session,
+    current_user: User | None,
+) -> list[dict[str, Any]]:
+    if current_user is None or current_user.role != UserRole.CUSTOMER:
+        return []
+    consent = db.scalar(
+        select(PrivacyConsent).where(
+            PrivacyConsent.user_id == current_user.id,
+            PrivacyConsent.consent_type == "family_profiles",
+            PrivacyConsent.granted.is_(True),
+        )
+    )
+    if consent is None:
+        return []
+    profiles = db.scalars(
+        select(FamilyProfile)
+        .where(FamilyProfile.owner_user_id == current_user.id)
+        .order_by(FamilyProfile.member_name)
+    ).all()
+    return [
+        {
+            "profile_label": f"{profile.member_name} ({profile.relationship_label})",
+            "age": profile.age,
+            "conditions": profile.conditions or [],
+            "allergies": profile.allergies or [],
+            "dietary_preferences": profile.dietary_preferences or [],
+            "health_goals": profile.health_goals or [],
+        }
+        for profile in profiles
+    ]
+
+
 @router.post("/evaluate", summary="Evaluate a product and return an explainable 4-verdict purchase recommendation")
 def evaluate_recommendation_endpoint(
     payload: RecommendationEvaluateRequest,
     lang: str = Query(default="en"),
+    current_user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     prod = _resolve_product_payload(
@@ -138,6 +173,7 @@ def evaluate_recommendation_endpoint(
         product_payload=payload.product_payload,
     )
     profile_dict = payload.profile.model_dump() if payload.profile else None
+    family_profiles = _owned_consented_family_profiles(db, current_user)
 
     alts: list[dict[str, Any]] = []
     if payload.include_alternatives and prod.get("category"):
@@ -145,12 +181,53 @@ def evaluate_recommendation_endpoint(
             db=db,
             target_product=prod,
             profile=profile_dict,
+            family_profiles=family_profiles,
             limit=4,
             include_live_off=False,
         )
         alts = alt_res.get("alternatives") or []
 
     result = evaluate_purchase_recommendation(prod, profile=profile_dict, db=db, alternatives=alts)
+    family_evaluations: list[dict[str, Any]] = []
+    for index, family_profile in enumerate(family_profiles):
+        family_result = evaluate_purchase_recommendation(
+            prod,
+            profile=family_profile,
+            db=db,
+            alternatives=alts,
+        )
+        family_evaluations.append(
+            {
+                "profile_label": family_profile.get("profile_label") or f"Family member {index + 1}",
+                "verdict": family_result["verdict"],
+                "simple_explanation": family_result["simple_explanation"],
+                "main_reasons": family_result["main_reasons"],
+                "allergy_concerns": family_result["allergy_concerns"],
+                "dietary_conflicts": family_result["dietary_conflicts"],
+                "nutrition_concerns": family_result["nutrition_concerns"],
+            }
+        )
+    if family_evaluations:
+        blocked = [
+            item["profile_label"]
+            for item in family_evaluations
+            if item["verdict"] == "AVOID BUYING"
+            or bool(item.get("allergy_concerns"))
+        ]
+        result["family_suitability"] = {
+            "profiles_evaluated": len(family_evaluations),
+            "evaluations": family_evaluations,
+            "overall_status": "unsuitable" if blocked else (
+                "needs_caution" if any(item["verdict"] in {"BUY WITH CAUTION", "VERIFY BEFORE BUYING"} for item in family_evaluations)
+                else "suitable"
+            ),
+            "blocking_profiles": blocked,
+            "summary": (
+                "Not suitable for the whole family: at least one member has an allergy or dietary conflict."
+                if blocked
+                else "No direct allergy or dietary conflict was found for the evaluated profiles."
+            ),
+        }
     return localize_recommendation(result, lang)
 
 
@@ -163,6 +240,15 @@ def evaluate_with_saved_profile(
 ) -> dict[str, Any]:
     profile_dict: dict[str, Any] | None = None
     if payload.family_profile_id is not None:
+        family_consent = db.scalar(
+            select(PrivacyConsent).where(
+                PrivacyConsent.user_id == current_user.id,
+                PrivacyConsent.consent_type == "family_profiles",
+                PrivacyConsent.granted.is_(True),
+            )
+        )
+        if family_consent is None:
+            raise HTTPException(status_code=403, detail="Family profile consent is required for personalized screening.")
         fam = db.scalar(select(FamilyProfile).where(FamilyProfile.id == payload.family_profile_id))
         if fam is None:
             raise HTTPException(status_code=404, detail="Family profile not found.")
@@ -177,8 +263,15 @@ def evaluate_with_saved_profile(
             "health_goals": fam.health_goals,
         }
     else:
+        health_consent = db.scalar(
+            select(PrivacyConsent).where(
+                PrivacyConsent.user_id == current_user.id,
+                PrivacyConsent.consent_type == "health_profile",
+                PrivacyConsent.granted.is_(True),
+            )
+        )
         hp = db.scalar(select(HealthProfile).where(HealthProfile.user_id == current_user.id))
-        if hp is not None:
+        if hp is not None and health_consent is not None:
             profile_dict = {
                 "profile_label": current_user.name,
                 "age": hp.age,
@@ -269,6 +362,167 @@ def evaluate_with_saved_profile(
     db.commit()
     rec_result["scan_id"] = str(scan.id)
     return localize_recommendation(rec_result, lang)
+
+
+@router.post(
+    "/evaluate-family",
+    summary="Evaluate a product independently for the authenticated customer and owned family profiles",
+)
+def evaluate_family_recommendations(
+    payload: RecommendationEvaluateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if current_user.role != UserRole.CUSTOMER:
+        raise HTTPException(status_code=403, detail="Customer access is required.")
+
+    product = _resolve_product_payload(
+        db=db,
+        product_id=payload.product_id,
+        barcode=payload.barcode,
+        product_name=payload.product_name,
+        ingredients_text=payload.ingredients_text,
+        nutrition_text=payload.nutrition_text,
+        product_payload=payload.product_payload,
+    )
+
+    health_consent = db.scalar(
+        select(PrivacyConsent).where(
+            PrivacyConsent.user_id == current_user.id,
+            PrivacyConsent.consent_type == "health_profile",
+            PrivacyConsent.granted.is_(True),
+        )
+    )
+    health_profile = db.scalar(select(HealthProfile).where(HealthProfile.user_id == current_user.id))
+    if health_consent is not None and health_profile is not None:
+        owner_profile = {
+            "profile_label": current_user.name,
+            "age": health_profile.age,
+            "conditions": health_profile.conditions or [],
+            "allergies": health_profile.allergies or [],
+            "dietary_preferences": health_profile.dietary_preferences or [],
+            "health_goals": health_profile.health_goals or [],
+        }
+        owner_label = current_user.name
+    else:
+        owner_profile = None
+        owner_label = "You (general screening)"
+
+    profile_inputs: list[dict[str, Any]] = [
+        {
+            "profile_id": None,
+            "profile_label": owner_label,
+            "is_owner": True,
+            "profile": owner_profile,
+        }
+    ]
+    family_consent = db.scalar(
+        select(PrivacyConsent).where(
+            PrivacyConsent.user_id == current_user.id,
+            PrivacyConsent.consent_type == "family_profiles",
+            PrivacyConsent.granted.is_(True),
+        )
+    )
+    has_owned_family_profiles = (
+        db.scalar(
+            select(FamilyProfile.id)
+            .where(FamilyProfile.owner_user_id == current_user.id)
+            .limit(1)
+        )
+        is not None
+    )
+    family_profiles = (
+        db.scalars(
+            select(FamilyProfile)
+            .where(FamilyProfile.owner_user_id == current_user.id)
+            .order_by(FamilyProfile.member_name)
+        ).all()
+        if family_consent is not None
+        else []
+    )
+    profile_inputs.extend(
+        {
+            "profile_id": str(family.id),
+            "profile_label": f"{family.member_name} ({family.relationship_label})",
+            "is_owner": False,
+            "profile": {
+                "profile_label": f"{family.member_name} ({family.relationship_label})",
+                "age": family.age,
+                "conditions": family.conditions or [],
+                "allergies": family.allergies or [],
+                "dietary_preferences": family.dietary_preferences or [],
+                "health_goals": family.health_goals or [],
+            },
+        }
+        for family in family_profiles
+    )
+
+    evaluations: list[dict[str, Any]] = []
+    for profile_item in profile_inputs:
+        result = evaluate_purchase_recommendation(
+            product,
+            profile=profile_item["profile"],
+            db=db,
+        )
+        evaluations.append(
+            {
+                "profile_id": profile_item["profile_id"],
+                "profile_label": profile_item["profile_label"],
+                "is_owner": profile_item["is_owner"],
+                "verdict": result["verdict"],
+                "simple_explanation": result["simple_explanation"],
+                "main_reasons": result["main_reasons"],
+                "allergy_concerns": result["allergy_concerns"],
+                "dietary_conflicts": result["dietary_conflicts"],
+                "nutrition_concerns": result["nutrition_concerns"],
+                "missing_information": result["missing_information"],
+                "verification_instructions": result["verification_instructions"],
+                "limitations": result["limitations"],
+            }
+        )
+
+    allergy_profiles = [
+        item["profile_label"] for item in evaluations if item["allergy_concerns"]
+    ]
+    verdicts = [item["verdict"] for item in evaluations]
+    if any(
+        concern.get("severity") == "critical"
+        for item in evaluations
+        for concern in item["allergy_concerns"]
+    ) or RecommendationVerdict.AVOID_BUYING.value in verdicts:
+        overall_verdict = RecommendationVerdict.AVOID_BUYING.value
+    elif allergy_profiles or RecommendationVerdict.BUY_WITH_CAUTION.value in verdicts:
+        overall_verdict = RecommendationVerdict.BUY_WITH_CAUTION.value
+    elif RecommendationVerdict.VERIFY_BEFORE_BUYING.value in verdicts:
+        overall_verdict = RecommendationVerdict.VERIFY_BEFORE_BUYING.value
+    else:
+        overall_verdict = RecommendationVerdict.BUY_CONDITIONAL.value
+
+    if allergy_profiles:
+        overall_summary = (
+            "An allergy-related warning applies to "
+            + ", ".join(allergy_profiles)
+            + "; do not treat this product as suitable for the whole family."
+        )
+    elif RecommendationVerdict.AVOID_BUYING.value in verdicts:
+        overall_summary = "At least one profile has an avoid verdict; this product is not suitable for everyone."
+    elif RecommendationVerdict.VERIFY_BEFORE_BUYING.value in verdicts:
+        overall_summary = "At least one profile needs more information before the family can make a choice."
+    elif RecommendationVerdict.BUY_WITH_CAUTION.value in verdicts:
+        overall_summary = "At least one profile has concerns; review each person's result before choosing."
+    else:
+        overall_summary = "No profile-specific conflicts were detected in the available information."
+
+    return {
+        "overall_verdict": overall_verdict,
+        "overall_summary": overall_summary,
+        "allergy_warning_profiles": allergy_profiles,
+        "profiles": evaluations,
+        "profile_count": len(evaluations),
+        "family_profiles_included": family_consent is not None,
+        "family_consent_required": has_owned_family_profiles and family_consent is None,
+        "disclaimer": "Each profile is evaluated independently. Results are screening guidance, not medical or food-safety certification.",
+    }
 
 
 @router.get("/history", summary="List authenticated customer's own personalized recommendation history")
@@ -417,6 +671,7 @@ def get_recommendation_history_item(
 @router.post("/compare", summary="Personalized fair comparison across 2-4 products")
 def personalized_compare_endpoint(
     payload: PersonalizedCompareRequest,
+    current_user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     products = _resolve_compare_list(
@@ -426,12 +681,19 @@ def personalized_compare_endpoint(
         inline_products=payload.inline_products,
     )
     profile_dict = payload.profile.model_dump() if payload.profile else None
-    return compare_products_personalized(products, profile=profile_dict, db=db)
+    family_profiles = _owned_consented_family_profiles(db, current_user)
+    return compare_products_personalized(
+        products,
+        profile=profile_dict,
+        family_profiles=family_profiles,
+        db=db,
+    )
 
 
 @router.post("/alternatives", summary="Retrieve profile-filtered real healthier alternatives")
 def personalized_alternatives_endpoint(
     payload: PersonalizedAlternativesRequest,
+    current_user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     prod = _resolve_product_payload(
@@ -441,10 +703,12 @@ def personalized_alternatives_endpoint(
         product_payload=payload.product_payload,
     )
     profile_dict = payload.profile.model_dump() if payload.profile else None
+    family_profiles = _owned_consented_family_profiles(db, current_user)
     return find_personalized_alternatives(
         db=db,
         target_product=prod,
         profile=profile_dict,
+        family_profiles=family_profiles,
         limit=payload.limit,
         include_live_off=payload.include_live_off,
     )

@@ -15,6 +15,20 @@
 
 **Remaining:** Optional administrator 2FA and operational feature flags/monitoring/backup UI remain partial under REQ-27/31. Phase 7 public UI and Phase 8 production APK signing/publication were not started. The network-dependent `live_off` test was deselected. The Settings navigation placeholder remains marked for Phase 6F pending a separately scoped implementation decision.
 
+## Physical Android testing preparation (pre-Phase 7)
+
+Verified the clean `integrate/mobile-and-admin` checkpoint at `7b5e71e`. Started the managed API on loopback; PostgreSQL readiness passed, both trained `v1.0.0` models are active, and RapidOCR/Tesseract report available. Flutter 3.50.2, Dart 3.14.2, Android SDK/build-tools 36.0.0 and Java 17 are installed. Built a fresh debug APK with the then-current Wi-Fi address `192.168.29.212` embedded; APK signature, metadata, checksum and compiled API URL were verified. The APK is at `mobile/build/app/outputs/flutter-apk/app-debug.apk`; its SHA-256 and exact checks are in [the mobile testing checklist](docs/MOBILE_TESTING_CHECKLIST.md).
+
+No physical Android device is currently authorized/connected, so installation, phone connectivity and feature checks remain pending. After explicit user approval, a temporary Wi-Fi-only firewall rule is active for TCP 8000/8085 from `192.168.29.0/24`; the firewall remains enabled. Backend and APK server bind only to `192.168.29.212`. Laptop-side readiness passed; the APK-only route returned 200 and a full download matched the verified APK SHA-256. Phone-side requests remain unverified. Remove the temporary rule after testing. Do not begin Phase 7. The [feature checklist](docs/MOBILE_TESTING_CHECKLIST.md) covers authentication first, then the requested scans, analysis, recommendations, profiles, library, reports, support, Copilot and wellness workflows. [Preparation visualization](docs/results/mobile-testing/preparation_status.png) and machine-readable evidence are under `docs/results/mobile-testing/`.
+
+## Enhanced family, comparison and visual reporting
+
+Implemented family-wide recommendation evaluation using existing profile ownership and consent boundaries; individual profiles are evaluated independently and allergy conflicts remain visible. Comparison supports barcode, label/camera/gallery, search, history and saved-product sources and refuses unfair or incomplete rankings. Actual-data nutrient charts and detailed NOVA/grade/allergen/additive/family presentation were added to existing Flutter screens. Alternatives now filter family allergy conflicts, compare real category records, and support save/grocery actions. Reports include family suitability, comparison, alternative and limitation payloads.
+
+Verified backend offline **101 passed, 1 deselected**, critical product/recommendation/support **19 passed**, Flutter **13/13**, Flutter analysis with **0 errors/0 warnings**, and administrator lint/Vitest/build (**20/20**). The enhanced PDF smoke generated a valid PDF. Final debug APK size is **199,027,892** bytes with SHA-256 `87CCC696D8261EE4434ACEA8DF09510FBC4C8CAE6B897B52D290CCE7CD2B1D12`.
+
+Physical-device feature testing and real label/OCR benchmark remain pending. See [the enhanced checkpoint](docs/ENHANCED_MOBILE_CHECKPOINT.md) and [result snapshot](docs/results/enhancements/snapshot.json).
+
 ## Phase 6E
 
 **Implemented:** Extended existing release/content tables with a guarded release lifecycle, bounded streaming APK inspection, approved package/certificate policy, debug detection, authorized downloads, immutable CMS revisions, draft preview/edit/rollback, explicit publication, legal-review references, public read-only projections, administrator pages and eight actual-data PNG/SVG chart pairs. All new management permissions belong to Super Admin. No APK was published; Phase 6F and the complete Phase 7 website were not started.

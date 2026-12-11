@@ -363,7 +363,7 @@ class CustomerService {
         if (productName != null && productName.isNotEmpty) 'product_name': productName,
         'language': language,
         'include_health_profile': includeHealthProfile,
-        if (scanId == null && analysisPayload != null) 'analysis_payload': analysisPayload,
+        if (analysisPayload != null) 'analysis_payload': analysisPayload,
       },
       authenticated: true,
     );

@@ -8,7 +8,13 @@ import 'product_result_screen.dart';
 
 class BarcodeScannerScreen extends StatefulWidget {
   final AppState appState;
-  const BarcodeScannerScreen({super.key, required this.appState});
+  final void Function(Map<String, dynamic> product)? onComparisonProduct;
+
+  const BarcodeScannerScreen({
+    super.key,
+    required this.appState,
+    this.onComparisonProduct,
+  });
 
   @override
   State<BarcodeScannerScreen> createState() => _BarcodeScannerScreenState();
@@ -43,8 +49,15 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     });
 
     try {
-      final lookup = await widget.appState.api.getJson('/products/barcode/$code');
+      final lookup =
+          await widget.appState.api.getJson('/products/barcode/$code');
       final product = lookup['product'] as Map<String, dynamic>;
+      if (widget.onComparisonProduct != null) {
+        if (!mounted) return;
+        widget.onComparisonProduct!(product);
+        Navigator.of(context).pop();
+        return;
+      }
       final rec = await widget.appState.api.postJson(
         '/recommendations/evaluate',
         {
@@ -71,7 +84,8 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
       });
     } catch (_) {
       setState(() {
-        _errorMsg = 'Failed to look up barcode. Try scanning the food label instead.';
+        _errorMsg =
+            'Failed to look up barcode. Try scanning the food label instead.';
         _notFoundOfferFallback = true;
       });
     } finally {
@@ -120,7 +134,8 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                     width: 260,
                     height: 150,
                     decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFF10B981), width: 3),
+                      border:
+                          Border.all(color: const Color(0xFF10B981), width: 3),
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
@@ -153,15 +168,19 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                       ),
                       const SizedBox(width: 8),
                       FilledButton(
-                        onPressed: _busy ? null : () => _lookupBarcode(_manualCtrl.text),
-                        style: FilledButton.styleFrom(minimumSize: const Size(84, 52)),
+                        onPressed: _busy
+                            ? null
+                            : () => _lookupBarcode(_manualCtrl.text),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size(84, 52)),
                         child: const Text('Check'),
                       ),
                     ],
                   ),
                   if (_errorMsg != null) ...[
                     const SizedBox(height: 12),
-                    Text(_errorMsg!, style: const TextStyle(color: Color(0xFFDC2626))),
+                    Text(_errorMsg!,
+                        style: const TextStyle(color: Color(0xFFDC2626))),
                   ],
                   if (_notFoundOfferFallback) ...[
                     const SizedBox(height: 10),

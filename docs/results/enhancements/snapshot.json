@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-11",
+  "checkpoint": "7b5e71e",
+  "implementation": [
+    "Family-aware recommendation evaluation using the existing engine",
+    "Family-aware comparison and alternatives filtering",
+    "Barcode, label, search, history and saved-product comparison selection",
+    "Actual-data nutrient/detail/grade/NOVA/family result presentation",
+    "Enhanced PDF payloads for family, comparison and alternatives"
+  ],
+  "backend": {
+    "offline_suite": {
+      "passed": 101,
+      "deselected": 1,
+      "warnings": 2
+    },
+    "critical_suite": {
+      "passed": 19
+    }
+  },
+  "flutter": {
+    "tests_passed": 13,
+    "analyze_errors": 0,
+    "analyze_warnings": 0,
+    "informational": 42
+  },
+  "admin": {
+    "lint": "passed",
+    "tests_passed": 20,
+    "production_build": "passed"
+  },
+  "pdf": {
+    "enhanced_smoke_valid": true,
+    "bytes": 6196
+  },
+  "apk": {
+    "path": "mobile/build/app/outputs/flutter-apk/app-debug.apk",
+    "bytes": 199027892,
+    "sha256": "87CCC696D8261EE4434ACEA8DF09510FBC4C8CAE6B897B52D290CCE7CD2B1D12",
+    "signature_verified": true,
+    "signature_scheme": "v2",
+    "api_base_url": "http://192.168.29.212:8000/api/v1"
+  },
+  "physical_device": {
+    "testing_claimed": false,
+    "reason": "Automated and APK verification only; handset behavior is pending."
+  },
+  "limitations": [
+    "Live external Open Food Facts test deselected in offline suite",
+    "No retraining performed",
+    "No physical-device feature walkthrough completed",
+    "Family/PDF UI should still receive real-device smoke verification"
+  ]
+}

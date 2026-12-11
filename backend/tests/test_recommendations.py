@@ -3,7 +3,7 @@
 from sqlalchemy import select
 
 from app.core.security import create_access_token, hash_password
-from app.db.models import AuditLog, FamilyProfile, HealthProfile, User, UserRole
+from app.db.models import AuditLog, FamilyProfile, HealthProfile, PrivacyConsent, User, UserRole
 from app.recommendations.engine import evaluate_purchase_recommendation
 
 
@@ -198,6 +198,124 @@ def test_dietary_preferences_blood_group_neutrality_and_unavailable_ml(client):
     assert body["verdict"] == "BUY — CONDITIONAL CHOICE"
     assert any("blood group" in lim.lower() for lim in body["limitations"])
     assert any("ml model estimates were unavailable" in lim.lower() for lim in body["limitations"])
+
+
+def test_family_evaluation_and_comparison_allergy_fail_safe(client, db_session):
+    owner = User(
+        role=UserRole.CUSTOMER,
+        name="Asha",
+        email="family-fail-safe@example.com",
+        phone="9000000013",
+        password_hash=hash_password("FamilyPass123!"),
+    )
+    db_session.add(owner)
+    db_session.flush()
+    db_session.add_all(
+        [
+            FamilyProfile(
+                owner_user_id=owner.id,
+                member_name="Child",
+                relationship_label="Child",
+                age=8,
+                conditions=[],
+                allergies=["peanuts"],
+                dietary_preferences=[],
+                health_goals=[],
+            ),
+            PrivacyConsent(user_id=owner.id, consent_type="family_profiles", granted=True),
+        ]
+    )
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {create_access_token(str(owner.id), 'customer')}"}
+    peanut_product = _make_product(
+        name="Peanut Snack",
+        explicit_allergens=[{"code": "PEANUT", "name": "Peanuts", "matched_terms": ["peanuts"]}],
+    )
+    safe_product = _make_product(name="Safe Snack", category="Biscuits")
+    response = client.post(
+        "/api/v1/recommendations/evaluate",
+        headers=headers,
+        json={
+            "product_payload": peanut_product,
+            "profile": {"profile_label": "Customer"},
+        },
+    )
+    assert response.status_code == 200
+    family = response.json()["family_suitability"]
+    assert family["profiles_evaluated"] == 2
+    assert family["overall_status"] == "unsuitable"
+    assert "Child" in family["blocking_profiles"]
+    assert response.json()["verdict"] in {"BUY — CONDITIONAL CHOICE", "BUY WITH CAUTION", "VERIFY BEFORE BUYING"}
+
+    comparison = client.post(
+        "/api/v1/recommendations/compare",
+        headers=headers,
+        json={
+            "inline_products": [peanut_product, safe_product],
+            "profile": {"profile_label": "Customer"},
+        },
+    )
+    assert comparison.status_code == 200
+    assert comparison.json()["family_suitability"]["status"] in {"suitable", "needs_caution"}
+    assert comparison.json()["family_suitability"]["blocking_profiles"] == []
+    assert comparison.json()["recommended_for_profile"] == "Safe Snack"
+
+
+def test_owned_family_evaluation_requires_consent_and_never_hides_allergy(client, db_session):
+    owner = User(
+        role=UserRole.CUSTOMER,
+        name="Asha",
+        email="family-owner@example.com",
+        phone="9000000011",
+        password_hash=hash_password("OwnerPass123!"),
+    )
+    other = User(
+        role=UserRole.CUSTOMER,
+        name="Bala",
+        email="family-other@example.com",
+        phone="9000000012",
+        password_hash=hash_password("OtherPass123!"),
+    )
+    db_session.add_all([owner, other])
+    db_session.flush()
+    db_session.add_all(
+        [
+            HealthProfile(user_id=owner.id, conditions=["diabetes"], allergies=[], dietary_preferences=[], health_goals=[]),
+            FamilyProfile(owner_user_id=owner.id, member_name="Aarav", relationship_label="Child", age=8, conditions=[], allergies=["peanuts"], dietary_preferences=[], health_goals=[]),
+            FamilyProfile(owner_user_id=other.id, member_name="Private Child", relationship_label="Child", age=7, conditions=[], allergies=["milk"], dietary_preferences=[], health_goals=[]),
+            PrivacyConsent(user_id=owner.id, consent_type="family_profiles", granted=True),
+        ]
+    )
+    db_session.commit()
+    owner_headers = {"Authorization": f"Bearer {create_access_token(str(owner.id), 'customer')}"}
+    other_headers = {"Authorization": f"Bearer {create_access_token(str(other.id), 'customer')}"}
+    product = _make_product(
+        name="Peanut Snack",
+        explicit_allergens=[{"code": "PEANUT", "name": "Peanuts", "matched_terms": ["peanuts"]}],
+    )
+
+    assert client.post("/api/v1/recommendations/evaluate-family", json={"product_payload": product}).status_code == 401
+    own_result = client.post(
+        "/api/v1/recommendations/evaluate-family",
+        headers=owner_headers,
+        json={"product_payload": product},
+    )
+    assert own_result.status_code == 200
+    body = own_result.json()
+    child = next(item for item in body["profiles"] if item["profile_label"] == "Aarav (Child)")
+    assert child["verdict"] == "AVOID BUYING"
+    assert body["overall_verdict"] == "AVOID BUYING"
+    assert "Aarav (Child)" in body["allergy_warning_profiles"]
+    assert body["profiles"][0]["profile_label"] == "You (general screening)"
+
+    other_result = client.post(
+        "/api/v1/recommendations/evaluate-family",
+        headers=other_headers,
+        json={"product_payload": product},
+    )
+    assert other_result.status_code == 200
+    assert other_result.json()["family_consent_required"] is True
+    assert all(item["profile_label"] != "Private Child (Child)" for item in other_result.json()["profiles"])
 
 
 def test_personalized_comparison_and_alternatives(client):

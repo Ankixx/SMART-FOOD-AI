@@ -157,15 +157,73 @@ def get_product_by_id(db: Session, product_id: uuid.UUID) -> dict[str, Any] | No
     return db_product_to_dict(prod, cache_hit=True)
 
 
+_COMPARISON_NUTRIENTS = {
+    "energy_kcal": ("Energy", "kcal"),
+    "carbs_g": ("Carbohydrates", "g"),
+    "total_sugars_g": ("Total sugar", "g"),
+    "added_sugars_g": ("Added sugar", "g"),
+    "total_fat_g": ("Total fat", "g"),
+    "saturated_fat_g": ("Saturated fat", "g"),
+    "trans_fat_g": ("Trans fat", "g"),
+    "protein_g": ("Protein", "g"),
+    "fibre_g": ("Fibre", "g"),
+    "sodium_mg": ("Sodium", "mg"),
+    "salt_g": ("Salt", "g"),
+}
+
+
+def _measured_value(product: dict[str, Any], key: str) -> tuple[float | None, str | None]:
+    entry = ((product.get("nutrition") or {}).get("nutrients") or {}).get(key) or {}
+    value = entry.get("value")
+    return (float(value) if isinstance(value, (int, float)) else None, entry.get("unit"))
+
+
+def _dominates(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Return true only when measured criteria support a clear, non-trade-off choice."""
+    better = False
+    worse = False
+    for key in ("total_sugars_g", "added_sugars_g", "saturated_fat_g", "trans_fat_g", "sodium_mg", "salt_g"):
+        left_value, left_unit = _measured_value(left, key)
+        right_value, right_unit = _measured_value(right, key)
+        if left_value is None or right_value is None or left_unit != right_unit:
+            continue
+        better |= left_value < right_value
+        worse |= left_value > right_value
+    for key in ("fibre_g", "protein_g"):
+        left_value, left_unit = _measured_value(left, key)
+        right_value, right_unit = _measured_value(right, key)
+        if left_value is None or right_value is None or left_unit != right_unit:
+            continue
+        better |= left_value > right_value
+        worse |= left_value < right_value
+
+    left_ml = left.get("ml_predictions") or {}
+    right_ml = right.get("ml_predictions") or {}
+    left_grade = ((left_ml.get("nutrition_grade") or {}).get("grade") or "").upper()
+    right_grade = ((right_ml.get("nutrition_grade") or {}).get("grade") or "").upper()
+    grade_order = {"A": 5, "B": 4, "C": 3, "D": 2, "E": 1}
+    if left_grade in grade_order and right_grade in grade_order and left_grade != right_grade:
+        better |= grade_order[left_grade] > grade_order[right_grade]
+        worse |= grade_order[left_grade] < grade_order[right_grade]
+
+    left_nova = ((left_ml.get("nova") or {}).get("nova_class"))
+    right_nova = ((right_ml.get("nova") or {}).get("nova_class"))
+    if isinstance(left_nova, int) and isinstance(right_nova, int) and left_nova != right_nova:
+        better |= left_nova < right_nova
+        worse |= left_nova > right_nova
+    return better and not worse
+
+
 def compare_products_fairly(products: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compare 2-4 products across nutrients/additives/NOVA/grade, refusing unfair ranking on incompatible data."""
+    """Compare real label data and refuse to name a winner when the evidence is incomplete or mixed."""
     if len(products) < 2:
         raise ValueError("At least 2 products are required for comparison.")
 
-    bases = {p.get("nutrition_basis") or (p.get("nutrition") or {}).get("basis_detected") for p in products}
-    completeness_scores = [
-        (p.get("nutrition") or {}).get("completeness_ratio", 0.0) for p in products
-    ]
+    bases = {
+        p.get("nutrition_basis") or (p.get("nutrition") or {}).get("basis_detected")
+        for p in products
+    }
+    completeness_scores = [(p.get("nutrition") or {}).get("completeness_ratio", 0.0) for p in products]
 
     refusal_reasons: list[str] = []
     if len(bases) > 1:
@@ -177,84 +235,91 @@ def compare_products_fairly(products: list[dict[str, Any]]) -> dict[str, Any]:
             "One or more products lack sufficient nutrition data (< 35% completeness) for a fair comparison."
         )
 
-    comparison_rows: list[dict[str, Any]] = []
-    grade_points = {"A": 5, "B": 4, "C": 3, "D": 2, "E": 1}
-
-    for prod in products:
-        nutr = (prod.get("nutrition") or {}).get("nutrients") or {}
-        nova = ((prod.get("ml_predictions") or {}).get("nova") or {}).get("nova_class")
-        grade = ((prod.get("ml_predictions") or {}).get("nutrition_grade") or {}).get("grade")
-
-        def val(k: str) -> float | None:
-            return (nutr.get(k) or {}).get("value")
-
-        sugars = val("total_sugars_g")
-        sat_fat = val("saturated_fat_g")
-        sodium = val("sodium_mg")
-        fibre = val("fibre_g")
-        protein = val("protein_g")
-
-        # Heuristic screening score only computed when comparable
-        score = None
-        if not refusal_reasons:
-            score = 50.0
-            if grade in grade_points:
-                score += grade_points[grade] * 8.0
-            if nova in (1, 2, 3, 4):
-                score += (5 - nova) * 5.0
-            if sugars is not None:
-                score -= min(sugars, 50.0) * 0.6
-            if sat_fat is not None:
-                score -= min(sat_fat, 30.0) * 0.8
-            if sodium is not None:
-                score -= min(sodium / 100.0, 20.0) * 0.7
-            if fibre is not None:
-                score += min(fibre, 15.0) * 1.2
-            if protein is not None:
-                score += min(protein, 30.0) * 0.5
-            score = round(score, 2)
-
-        comparison_rows.append(
+    rows: list[dict[str, Any]] = []
+    for product in products:
+        nutrition = product.get("nutrition") or {}
+        nutrient_entries = nutrition.get("nutrients") or {}
+        ml = product.get("ml_predictions") or {}
+        additives = product.get("additives_detected") or []
+        explicit_allergens = product.get("explicit_allergens") or []
+        precautionary_allergens = product.get("precautionary_allergens") or []
+        metrics = {
+            key: (entry or {}).get("value")
+            for key, entry in nutrient_entries.items()
+            if key in _COMPARISON_NUTRIENTS
+        }
+        metrics = {key: metrics.get(key) for key in _COMPARISON_NUTRIENTS}
+        rows.append(
             {
-                "name": prod.get("name"),
-                "brand": prod.get("brand"),
-                "barcode": prod.get("barcode"),
-                "nutrition_basis": prod.get("nutrition_basis"),
-                "completeness_ratio": (prod.get("nutrition") or {}).get("completeness_ratio"),
-                "metrics": {
-                    "energy_kcal": val("energy_kcal"),
-                    "total_sugars_g": sugars,
-                    "added_sugars_g": val("added_sugars_g"),
-                    "total_fat_g": val("total_fat_g"),
-                    "saturated_fat_g": sat_fat,
-                    "trans_fat_g": val("trans_fat_g"),
-                    "sodium_mg": sodium,
-                    "protein_g": protein,
-                    "fibre_g": fibre,
+                "product_id": product.get("product_id"),
+                "name": product.get("name") or product.get("product_name") or "Product",
+                "brand": product.get("brand"),
+                "barcode": product.get("barcode"),
+                "category": product.get("category"),
+                "nutrition_basis": nutrition.get("basis_detected") or product.get("nutrition_basis"),
+                "completeness_ratio": nutrition.get("completeness_ratio"),
+                "metrics": metrics,
+                "metric_units": {
+                    key: (nutrient_entries.get(key) or {}).get("unit") or unit
+                    for key, (_, unit) in _COMPARISON_NUTRIENTS.items()
                 },
-                "additives_count": len(prod.get("additives_detected") or []),
-                "explicit_allergens": [a["name"] for a in (prod.get("explicit_allergens") or [])],
-                "nova_class": nova,
-                "nutrition_grade": grade,
-                "screening_score": score,
+                "nutrient_statuses": {
+                    key: (nutrient_entries.get(key) or {}).get("status") or "unavailable"
+                    for key in _COMPARISON_NUTRIENTS
+                },
+                "ingredients_text": product.get("ingredients_text"),
+                "additives": additives,
+                "additives_count": len(additives),
+                "explicit_allergens": [a.get("name") for a in explicit_allergens if a.get("name")],
+                "precautionary_allergens": [a.get("name") for a in precautionary_allergens if a.get("name")],
+                "sources": product.get("source_metadata") or {},
+                "nova_class": ((ml.get("nova") or {}).get("nova_class")),
+                "nutrition_grade": ((ml.get("nutrition_grade") or {}).get("grade")),
             }
         )
 
     ranking_status = "ranked"
     recommended_pick = None
+    conclusion = "No single product clearly dominates across the available measurements; consider the displayed trade-offs."
     if refusal_reasons:
         ranking_status = "refused_incompatible_or_incomplete"
+        conclusion = "A winner cannot be selected because the nutrition bases differ or required information is incomplete."
     else:
-        ranked = sorted(comparison_rows, key=lambda r: r["screening_score"] or -999, reverse=True)
-        comparison_rows = ranked
-        recommended_pick = ranked[0]["name"]
+        winners = [
+            product for index, product in enumerate(products)
+            if all(index == other_index or _dominates(product, other) for other_index, other in enumerate(products))
+        ]
+        if len(winners) == 1:
+            recommended_pick = winners[0].get("name") or winners[0].get("product_name") or "Product"
+            conclusion = (
+                f"{recommended_pick} is better on the available comparable measures without a measured trade-off. "
+                "This is a label-data comparison, not a medical assessment."
+            )
+
+    differences: list[dict[str, Any]] = []
+    if len(products) == 2 and not refusal_reasons:
+        for key, (label, default_unit) in _COMPARISON_NUTRIENTS.items():
+            first, first_unit = _measured_value(products[0], key)
+            second, second_unit = _measured_value(products[1], key)
+            if first is None or second is None or first_unit != second_unit:
+                continue
+            differences.append(
+                {
+                    "nutrient": key,
+                    "label": label,
+                    "unit": first_unit or default_unit,
+                    "first_minus_second": round(first - second, 3),
+                }
+            )
 
     return {
         "ranking_status": ranking_status,
         "refusal_reasons": refusal_reasons,
         "recommended_relative_choice": recommended_pick,
-        "products": comparison_rows,
-        "disclaimer": "Comparison reflects available label data and prototype screening metrics, not medical advice.",
+        "conclusion": conclusion,
+        "nutrient_differences": differences,
+        "products": rows,
+        "disclaimer": "Only recorded label values are compared. Estimated NOVA and nutrition grades are model outputs, not certifications.",
     }
 
 

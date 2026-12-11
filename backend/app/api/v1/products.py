@@ -369,6 +369,17 @@ def get_corrections_endpoint(
     ]
 
 
+@router.get("/{product_id}", summary="Retrieve a cached or manually entered product by ID")
+def get_product_endpoint(
+    product_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    product = get_product_by_id(db, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail=f"Product '{product_id}' not found.")
+    return {"product": product}
+
+
 @router.post("/compare", summary="Fairly compare 2-4 products across nutrients, additives, allergens, NOVA, and grade")
 def compare_products_endpoint(
     payload: ProductCompareRequest,
