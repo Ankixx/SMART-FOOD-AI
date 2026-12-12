@@ -13,6 +13,7 @@ import '../widgets/family_suitability_card.dart';
 import '../widgets/nutrient_bars.dart';
 import 'compare_alternatives_screens.dart';
 import 'complaint_form_screen.dart';
+import 'product_comparison_screen.dart';
 
 class AnalysisResultScreen extends StatelessWidget {
   final FoodAnalysisViewData data;
@@ -999,10 +1000,20 @@ class _ResultActionsCardState extends State<_ResultActionsCard> {
                     ? null
                     : () => Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => CompareProductsScreen(
+                            builder: (_) => ProductComparisonScreen(
                               appState: widget.appState,
+                              initialProducts: widget.data.rawPayload.isNotEmpty
+                                  ? [widget.data.rawPayload]
+                                  : const [],
+                              initialProductIds: [
+                                if (widget.data.rawPayload.isEmpty &&
+                                    widget.data.productId != null)
+                                  widget.data.productId!,
+                              ],
                               initialBarcodes: [
-                                if (widget.data.barcode != null &&
+                                if (widget.data.rawPayload.isEmpty &&
+                                    widget.data.productId == null &&
+                                    widget.data.barcode != null &&
                                     widget.data.barcode!.isNotEmpty)
                                   widget.data.barcode!,
                               ],

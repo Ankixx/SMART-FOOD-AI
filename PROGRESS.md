@@ -3,6 +3,14 @@
 **Current milestone** Phase 6F — final administrator testing and security verification checkpoint (on `integrate/mobile-and-admin`).
 **Last Updated:** 2026-12-12
 
+## Physical Android test preparation at `6f842fb`
+
+Verified branch `integrate/mobile-and-admin` at checkpoint `6f842fb`; preserved the three pre-existing uncommitted public-web edits. PostgreSQL 19 was already running, and the FastAPI backend was ready with database connectivity. Active NOVA and nutrition models (`v1.0.0`) and RapidOCR/Tesseract were confirmed.
+
+The current Wi-Fi IPv4 is `192.168.29.212`. Reused the verified debug APK (199,029,186 bytes; SHA-256 `9AB37AB4CBAEA506633FE78323BA1892637BC5350E2837C67E0D0E91CF558321`; v2 signature valid) because it already targets `http://192.168.29.212:8000/api/v1`; no app rebuild or functionality change was needed.
+
+Started a temporary APK server at `http://192.168.29.212:8085/SmartFoodAI-debug.apk`. Laptop full-download verification returned HTTP 200 and the expected size/hash. Added temporary Windows Firewall rules for TCP 8000 and 8085, scoped to remote subnet `192.168.29.0/24` on the active Public profile; Windows Firewall remains enabled. API readiness and both ports passed laptop-side checks. No ADB device is connected, so phone-side download, connectivity and installation remain unverified. Remove the two `SmartFoodMobileTesting20261212-*` rules and stop temporary services after testing. Details are in [the mobile testing checklist](docs/MOBILE_TESTING_CHECKLIST.md).
+
 ## Phase 7 — Public Website (Implemented; publication pending)
 
 **Implemented:** Replaced the public placeholder with a responsive React 19 public portal covering Home, About, Objectives, Features, How It Works, AI/ML Technology, Screenshots, APK Download, Release Notes/Version data, Installation guidance, FAQ, Team, Contact/Support, Privacy and Terms routes. The site consumes `/api/v1/public/content`, `/faqs`, `/releases/latest` and `/releases`; it displays "Coming soon" without inventing a download link. APK cards show only backend-provided verified release metadata and generate a download link only when `download_available` is true.
@@ -157,3 +165,12 @@ Focused administrator tests passed 11 tests in 5.63 seconds with one Starlette d
 The override cleanup is an uncommitted review correction. Phase 6C awaits the requested checkpoint approval after an authenticated browser walkthrough of login, dashboard, catalog and knowledge-base screens, refresh, sessions, audit logs and logout.
 
 User-reported administrator browser verification on 2026-12-10 passed all 13 checks, including Sessions management. The user approved Phase 6C. Current source changes comprise the verified knowledge-base cleanup and documentation. Git inspection found no additional Sessions source changes.
+
+## Handover milestone � 2026-12-12
+Implemented: preserved unfinished OCR/navigation work; fixed Flutter navigation tests and upload mock; added bounded OCR recovery, serialized shared inference and complete-response upload timeouts. Added START-DEMO.bat, STOP-DEMO.bat and managed APK-only server.
+Tested: offline backend 113 passed/1 deselected; final affected OCR suite 14 passed; Flutter 16 passed and analysis 0 errors/warnings (34 info); admin 20 passed, lint/build passed. PostgreSQL synthetic registration-to-admin, report/PDF, complaint review and notification workflows passed in rolled-back transactions. Initial empty-database aggregate assertion was unsuitable for live PostgreSQL and was replaced with record-scoped checks.
+Artifact: debug APK 199126903 bytes; SHA-256 B8BF28C853565AAC9B1CDA90CEA4D7C9E076A1866706728C45AB3C068B179269; v2 signature verified and full HTTP download hash matched. No additional rebuild.
+OCR: synthetic biscuit warm 8.306s to 2.112s with identical text; real-label validation remains pending. See docs/FACULTY_DEMO_GUIDE.md and docs/results/handover for measurements, limitations, URLs and demo cases.
+Pending/blockers: physical-device walkthrough and live Gemini (key absent, flags disabled); authoritative formulation-specific medicine information unavailable. Services remain available for testing; no persistent synthetic records, environment changes, model training, push or merge. Stop script reviewed but not executed to preserve service availability.
+
+Final network update: services restarted at 10.96.247.85; START/STOP management exercised successfully after fixing empty process-record handling. APK unchanged: set API Server Address to http://10.96.247.85:8000/api/v1 before login. Earlier statements that Stop was not executed are superseded.

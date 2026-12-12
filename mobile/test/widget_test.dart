@@ -13,12 +13,17 @@ import 'package:smartfood_ai/main.dart';
 import 'package:smartfood_ai/screens/ai_assistant_screen.dart';
 import 'package:smartfood_ai/screens/alternatives_screen.dart';
 import 'package:smartfood_ai/screens/auth_screens.dart';
+import 'package:smartfood_ai/screens/compare_alternatives_screens.dart'
+    hide AlternativesScreen;
 import 'package:smartfood_ai/screens/family_profiles_screen.dart';
 import 'package:smartfood_ai/screens/health_profile_screen.dart';
 import 'package:smartfood_ai/screens/home_dashboard_screen.dart';
+import 'package:smartfood_ai/screens/library_hub_screen.dart';
+import 'package:smartfood_ai/screens/main_shell.dart';
 import 'package:smartfood_ai/screens/product_comparison_screen.dart';
 import 'package:smartfood_ai/screens/product_result_screen.dart';
 import 'package:smartfood_ai/screens/product_search_screen.dart';
+import 'package:smartfood_ai/screens/scan_hub_screen.dart';
 import 'package:smartfood_ai/widgets/common_widgets.dart';
 
 void main() {
@@ -168,6 +173,12 @@ void main() {
     expect(find.text('Assistant'), findsOneWidget);
     expect(find.text('Compare'), findsOneWidget);
     expect(find.text('Alternatives'), findsOneWidget);
+    await tester.ensureVisible(find.text('Compare'));
+    await tester.tap(find.text('Compare'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductComparisonScreen), findsOneWidget);
+    expect(find.text('Add by product name'), findsOneWidget);
+    expect(find.text('First Product Barcode'), findsNothing);
   });
 
   testWidgets('Milestone 5C AiAssistantScreen, ProductComparisonScreen & AlternativesScreen work with API', (tester) async {
@@ -203,6 +214,23 @@ void main() {
                   'nutrition_grade': 'B',
                   'metrics': {'energy_kcal': 420, 'total_sugars_g': 8, 'protein_g': 9},
                   'additives_count': 1,
+                  'explicit_allergens': ['Wheat & Gluten'],
+                },
+                {
+                  'name': 'Cream Biscuit',
+                  'personalized_verdict': 'BUY WITH CAUTION',
+                  'nutrition_basis': 'per_100g',
+                  'nova_class': 4,
+                  'nutrition_grade': 'C',
+                  'metrics': {
+                    'total_sugars_g': 22,
+                    'added_sugars_g': 20,
+                    'saturated_fat_g': 5,
+                    'sodium_mg': 360,
+                    'fibre_g': 3,
+                    'protein_g': 5,
+                  },
+                  'additives_count': 0,
                   'explicit_allergens': ['Wheat & Gluten'],
                 }
               ],
@@ -258,6 +286,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Oat Biscuit best fits reduce_sugar.'), findsOneWidget);
+    expect(
+      find.text(
+          'Bars compare recorded amounts for the same nutrient and unit only; they are not daily-value percentages.'),
+      findsOneWidget,
+    );
+    expect(find.text('Export Comparison PDF'), findsOneWidget);
 
     // 3. Alternatives Screen renders real category alternative
     await tester.pumpWidget(
@@ -270,5 +304,135 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Wholegrain Oat Cracker'), findsOneWidget);
+  });
+
+  testWidgets('dashboard, shell, and legacy comparison routes open the enhanced screen', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final fakeClient = MockClient((request) async => http.Response('{}', 200));
+    final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
+    final copilot = CopilotController(appState);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeDashboardScreen(
+            appState: appState,
+            copilot: copilot,
+            onSwitchTab: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Compare Products').hitTestable(),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Compare Products'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductComparisonScreen), findsOneWidget);
+    expect(find.text('Scan / Select Label'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(MaterialApp(home: MainShell(appState: appState)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Compare Products').hitTestable(),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Compare Products'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductComparisonScreen), findsOneWidget);
+    expect(find.text('Add by product name'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CompareProductsScreen(appState: appState),
+      ),
+    );
+    expect(find.text('Add by product name'), findsOneWidget);
+    expect(find.text('First Product Barcode'), findsNothing);
+  });
+
+  testWidgets('saved product comparison action opens enhanced comparison', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final fakeClient = MockClient((request) async {
+      if (request.url.path.endsWith('/saved-products')) {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'saved-1',
+                'product_id': 'product-1',
+                'product': {
+                  'id': 'product-1',
+                  'name': 'Oat Biscuit',
+                  'barcode': '8901234567890',
+                },
+              }
+            ],
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/products/product-1')) {
+        return http.Response(
+          jsonEncode({
+            'product': {
+              'product_id': 'product-1',
+              'name': 'Oat Biscuit',
+              'barcode': '8901234567890',
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final appState = AppState(tokenStore: MemoryTokenStore(), httpClient: fakeClient);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryHubScreen(appState: appState),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Compare this product'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ProductComparisonScreen), findsOneWidget);
+    expect(find.text('Oat Biscuit'), findsOneWidget);
+    expect(find.text('First Product Barcode'), findsNothing);
+  });
+
+  testWidgets('scanner mode labels remain single-line at narrow phone width', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final appState = AppState(
+      tokenStore: MemoryTokenStore(),
+      httpClient: MockClient((request) async => http.Response('{}', 200)),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ScanHubScreen(appState: appState)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Barcode'), findsOneWidget);
+    expect(find.text('Manual'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

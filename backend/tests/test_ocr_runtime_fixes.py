@@ -1,10 +1,102 @@
 """Focused regression tests for OCR metadata, nutrition token reuse, and expiry priority."""
 
 from datetime import date
+from types import SimpleNamespace
+
+import numpy as np
 
 from app.ocr.label_metadata import extract_label_metadata
+from app.ocr import engine as ocr_engine
 from app.ml.nutrition_parser import parse_nutrition_text
 from app.recommendations.engine import evaluate_purchase_recommendation
+
+
+def test_tesseract_reconstructs_lines_from_one_data_pass(monkeypatch):
+    calls = []
+    data = {
+        "text": ["Ingredients", "Wheat", "flour", "Sugar"],
+        "conf": ["90", "80", "70", "60"],
+        "block_num": [1, 1, 1, 1],
+        "par_num": [1, 1, 1, 1],
+        "line_num": [1, 2, 2, 3],
+        "word_num": [1, 1, 2, 1],
+    }
+
+    def fake_image_to_data(*_args, **_kwargs):
+        calls.append(True)
+        return data
+
+    monkeypatch.setattr(ocr_engine.pytesseract, "image_to_data", fake_image_to_data)
+    monkeypatch.setattr(
+        ocr_engine.pytesseract,
+        "image_to_string",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Tesseract text must be reconstructed from image_to_data.")
+        ),
+    )
+
+    text, confidence, line_count = ocr_engine._run_tesseract(
+        np.zeros((8, 8, 3), dtype=np.uint8)
+    )
+
+    assert calls == [True]
+    assert text == "Ingredients\nWheat flour\nSugar"
+    assert confidence == 0.75
+    assert line_count == 3
+
+
+def test_hybrid_ocr_uses_primary_variants_and_reports_stage_timings(monkeypatch):
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    variants = SimpleNamespace(
+        region_crops=[],
+        deskew_angle_deg=0.0,
+        perspective_corrected=False,
+        original_shape=(8, 8),
+        processed_shape=(8, 8),
+    )
+    monkeypatch.setattr(
+        ocr_engine,
+        "check_ocr_engines",
+        lambda: {
+            "rapidocr_paddle_ppocrv4": True,
+            "tesseract_binary": True,
+        },
+    )
+    monkeypatch.setattr(ocr_engine, "preprocess_label_image", lambda _bytes: variants)
+    monkeypatch.setattr(
+        ocr_engine,
+        "build_ocr_candidate_images",
+        lambda _variants: {
+            "resized_bgr": image,
+            "clahe_enhanced": image,
+            "denoised_binary": image,
+        },
+    )
+    rapid_calls = []
+    tesseract_calls = []
+    monkeypatch.setattr(
+        ocr_engine,
+        "_run_rapidocr",
+        lambda candidate: (
+            rapid_calls.append(candidate)
+            or ("Ingredients\nNutrition facts\nEnergy 120 kcal", 0.95, 3)
+        ),
+    )
+    monkeypatch.setattr(
+        ocr_engine,
+        "_run_tesseract",
+        lambda candidate: (
+            tesseract_calls.append(candidate)
+            or ("Ingredients\nNutrition facts\nEnergy 120 kcal", 0.9, 3)
+        ),
+    )
+
+    result = ocr_engine.run_hybrid_ocr(b"image-bytes")
+
+    assert len(rapid_calls) == 2
+    assert len(tesseract_calls) == 1
+    assert result.timings_ms["total"] >= result.timings_ms["recognition"]
+    assert result.timings_ms["preprocessing"] >= 0
 
 
 def test_expiry_rejects_licence_and_product_text():

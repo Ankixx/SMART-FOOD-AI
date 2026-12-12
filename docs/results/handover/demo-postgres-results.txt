@@ -1,0 +1,2 @@
+{"workflow": "registration", "status": "passed", "database": "PostgreSQL", "persistence": "rolled back"}
+{"workflow": "integration", "status": "passed", "database": "PostgreSQL", "persistence": "rolled back"}

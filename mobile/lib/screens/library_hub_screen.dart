@@ -7,6 +7,7 @@ import '../models/customer_models.dart';
 import '../services/customer_service.dart';
 import '../widgets/common_widgets.dart';
 import 'complaint_form_screen.dart';
+import 'product_comparison_screen.dart';
 
 enum LibrarySection { saved, grocery, reports, complaints }
 
@@ -271,6 +272,20 @@ class _LibraryHubScreenState extends State<LibraryHubScreen> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    tooltip: 'Compare this product',
+                    icon: const Icon(Icons.compare_arrows_rounded),
+                    onPressed: item.productId.trim().isEmpty
+                        ? null
+                        : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ProductComparisonScreen(
+                                  appState: widget.appState,
+                                  initialProductIds: [item.productId],
+                                ),
+                              ),
+                            ),
+                  ),
                   IconButton(icon: const Icon(Icons.edit_note), onPressed: () => _editSavedNotes(item)),
                   IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _removeSaved(item)),
                 ],

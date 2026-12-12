@@ -1,11 +1,14 @@
 """Medicine packaging extraction and limited medicine-name lookup."""
 
 import re
+import logging
+from time import perf_counter
 from typing import Any
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.deps import get_current_user
 from app.core.config import get_settings
@@ -16,6 +19,7 @@ from app.ocr.engine import run_hybrid_ocr
 from app.ocr.label_metadata import extract_label_metadata
 
 router = APIRouter(prefix="/wellness", tags=["wellness-information"])
+logger = logging.getLogger(__name__)
 
 def _validate_image_upload(raw_bytes: bytes, content_type: str | None) -> None:
     settings = get_settings()
@@ -62,14 +66,21 @@ async def scan_medicine_packaging(
     _current_user: User = Depends(get_current_user),
     _db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    started = perf_counter()
     raw_bytes = await read_limited_upload(file)
     _validate_image_upload(raw_bytes, file.content_type)
-    ocr = run_hybrid_ocr(raw_bytes)
+    ocr = await run_in_threadpool(run_hybrid_ocr, raw_bytes)
     extracted = _extract_medicine_fields(ocr.text)
+    logger.info(
+        "Medicine packaging scan completed input_bytes=%d total_ms=%d",
+        len(raw_bytes),
+        round((perf_counter() - started) * 1000),
+    )
     return {
         "source_type": "ocr_provisional",
         "ocr_engine": ocr.selected_engine,
         "ocr_confidence": ocr.mean_confidence,
+        "ocr_timings_ms": ocr.timings_ms,
         "raw_text": ocr.text,
         "extracted": extracted,
         "disclaimer": (

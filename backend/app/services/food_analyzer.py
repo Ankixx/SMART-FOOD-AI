@@ -114,6 +114,7 @@ def analyze_label_image(image_bytes: bytes, product_name: str | None = None) -> 
         "engine_availability": ocr_res.engine_availability,
         "candidates_evaluated": ocr_res.candidates_evaluated,
         "preprocessing_meta": ocr_res.preprocessing_meta,
+        "timings_ms": ocr_res.timings_ms,
         "raw_text": ocr_res.text,
         "warnings": ocr_res.warnings,
     }

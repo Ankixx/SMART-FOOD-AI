@@ -21,6 +21,7 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
   final _searchController = TextEditingController();
   XFile? _image;
   bool _loading = false;
+  bool _scanning = false;
   bool _externalLookupConsent = false;
   String? _error;
   Map<String, dynamic>? _scanResult;
@@ -36,9 +37,17 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
     try {
       final picked = await _picker.pickImage(
           source: source, imageQuality: 88, maxWidth: 1800);
-      if (picked != null && mounted) setState(() => _image = picked);
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to pick image: $e');
+      if (picked != null && mounted) {
+        setState(() {
+          _image = picked;
+          _scanResult = null;
+          _searchResult = null;
+          _searchController.clear();
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not open the camera or gallery.');
     }
   }
 
@@ -46,7 +55,11 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
     if (_image == null) return;
     setState(() {
       _loading = true;
+      _scanning = true;
       _error = null;
+      _scanResult = null;
+      _searchResult = null;
+      _searchController.clear();
     });
     try {
       final result = await CustomerService(widget.appState.api)
@@ -62,7 +75,12 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _scanning = false;
+        });
+      }
     }
   }
 
@@ -75,6 +93,7 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
     }
     setState(() {
       _loading = true;
+      _scanning = false;
       _error = null;
       _searchResult = null;
     });
@@ -148,7 +167,9 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
                     onPressed: _loading ? null : _scan,
                     child: Text(_loading
                         ? 'Extracting...'
-                        : 'Extract printed packaging text'),
+                        : _error != null && _scanResult == null
+                            ? 'Retry text extraction'
+                            : 'Extract printed packaging text'),
                   ),
                 ],
               ],
@@ -186,10 +207,17 @@ class _MedicineScannerScreenState extends State<MedicineScannerScreen> {
               ],
             ),
           ),
-          if (_loading)
+          if (_loading) ...[
             const Padding(
                 padding: EdgeInsets.only(top: 12),
                 child: LinearProgressIndicator()),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_scanning
+                  ? 'Uploading image and extracting printed text...'
+                  : 'Searching the medicine-name source...'),
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             HealthWarningBanner(message: _error!, isDanger: true),

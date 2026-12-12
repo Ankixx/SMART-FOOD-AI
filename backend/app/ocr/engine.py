@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass, field
 from functools import lru_cache
+import logging
 from pathlib import Path
 import re
 import shutil
+from time import perf_counter
+from threading import RLock
 from typing import Any
 
 import cv2
@@ -18,6 +21,9 @@ from app.ocr.preprocessor import (
     preprocess_label_image,
     unwrap_circular_label,
 )
+
+logger = logging.getLogger(__name__)
+_rapidocr_lock = RLock()
 
 _FOOD_LABEL_KEYWORDS = (
     "ingredients",
@@ -62,6 +68,7 @@ class HybridOCRResult:
     candidates_evaluated: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     preprocessing_meta: dict[str, Any] = field(default_factory=dict)
+    timings_ms: dict[str, int] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=1)
@@ -186,8 +193,10 @@ def _reconstruct_lines_from_bboxes(result: list[Any]) -> tuple[list[str], list[f
 
 
 def _run_rapidocr(image: np.ndarray) -> tuple[str, float, int]:
-    engine = _get_rapidocr_engine()
-    result, _ = engine(image)
+    # RapidOCR keeps mutable intermediate state; serialize shared-engine calls.
+    with _rapidocr_lock:
+        engine = _get_rapidocr_engine()
+        result, _ = engine(image)
     if not result:
         return "", 0.0, 0
     lines, confs = _reconstruct_lines_from_bboxes(result)
@@ -197,31 +206,54 @@ def _run_rapidocr(image: np.ndarray) -> tuple[str, float, int]:
 
 
 def _run_tesseract(image: np.ndarray) -> tuple[str, float, int]:
-    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT, config="--psm 6")
-    words: list[str] = []
+    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT, config="--psm 6", timeout=12)
+    line_words: dict[tuple[int, int, int], list[tuple[int, str]]] = {}
     confs: list[float] = []
-    for text_val, conf_val in zip(data.get("text", []), data.get("conf", [])):
+    fields = ("block_num", "par_num", "line_num", "word_num")
+    for index, (text_val, conf_val) in enumerate(
+        zip(data.get("text", []), data.get("conf", []))
+    ):
         token = str(text_val).strip()
+        if not token:
+            continue
         try:
             c = float(conf_val)
         except (TypeError, ValueError):
             c = -1.0
-        if token and c >= 0:
-            words.append(token)
+        try:
+            block, paragraph, line, word = (
+                int(data[field][index]) for field in fields
+            )
+        except (IndexError, KeyError, TypeError, ValueError):
+            block, paragraph, line, word = 0, 0, index, index
+        line_words.setdefault((block, paragraph, line), []).append((word, token))
+        if c >= 0:
             confs.append(c / 100.0)
-    full_text = pytesseract.image_to_string(image, config="--psm 6").strip()
-    lines = [ln for ln in full_text.splitlines() if ln.strip()]
+    lines = [
+        " ".join(token for _, token in sorted(words))
+        for words in line_words.values()
+    ]
+    full_text = "\n".join(lines)
     mean_conf = float(sum(confs) / len(confs)) if confs else 0.0
     return full_text, round(mean_conf, 4), len(lines)
 
 
 def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
     """Preprocess image with OpenCV, evaluate available OCR engines across variants, and pick best candidate."""
+    total_started = perf_counter()
+    engine_check_started = perf_counter()
     availability = check_ocr_engines()
+    engine_check_ms = round((perf_counter() - engine_check_started) * 1000)
     warnings: list[str] = []
     if not availability["tesseract_binary"]:
         warnings.append("Tesseract OCR binary not installed locally; using RapidOCR (PaddleOCR PP-OCRv4 ONNX) only.")
     if not availability["rapidocr_paddle_ppocrv4"] and not availability["tesseract_binary"]:
+        timings_ms = {
+            "engine_check": engine_check_ms,
+            "preprocessing": 0,
+            "recognition": 0,
+            "total": round((perf_counter() - total_started) * 1000),
+        }
         return HybridOCRResult(
             selected_engine="none",
             selected_variant="none",
@@ -230,13 +262,27 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
             evidence_score=0.0,
             engine_availability=availability,
             warnings=warnings + ["No OCR engine is currently available."],
+            timings_ms=timings_ms,
         )
 
+    preprocessing_started = perf_counter()
     variants = preprocess_label_image(image_bytes)
     candidate_images = build_ocr_candidate_images(variants)
+    preprocessing_ms = round((perf_counter() - preprocessing_started) * 1000)
     candidates: list[OCRCandidateResult] = []
+    recognition_started = perf_counter()
+    primary_variant_names = [
+        name
+        for name in ("clahe_enhanced", "resized_bgr")
+        if name in candidate_images
+    ]
+    if not primary_variant_names:
+        primary_variant_names = list(candidate_images)
 
-    for variant_name, img in candidate_images.items():
+    for variant_name in primary_variant_names:
+        if candidates and candidates[-1].mean_confidence >= 0.9 and candidates[-1].evidence_score >= 70:
+            break
+        img = candidate_images[variant_name]
         if availability["rapidocr_paddle_ppocrv4"]:
             try:
                 text, conf, n_lines = _run_rapidocr(img)
@@ -253,23 +299,40 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
             except Exception as exc:
                 warnings.append(f"RapidOCR failed on {variant_name}: {exc.__class__.__name__}")
 
-        if availability["tesseract_binary"]:
-            try:
-                text, conf, n_lines = _run_tesseract(img)
-                candidates.append(
-                    OCRCandidateResult(
-                        engine="tesseract",
-                        variant=variant_name,
-                        text=text,
-                        mean_confidence=conf,
-                        evidence_score=score_ocr_candidate(text, conf),
-                        line_count=n_lines,
-                    )
+    if availability["tesseract_binary"] and primary_variant_names:
+        rapid_candidates = [
+            candidate
+            for candidate in candidates
+            if candidate.engine == "rapidocr_paddle_ppocrv4"
+        ]
+        tesseract_variant = (
+            max(rapid_candidates, key=lambda candidate: candidate.evidence_score).variant
+            if rapid_candidates
+            else primary_variant_names[0]
+        )
+        try:
+            text, conf, n_lines = _run_tesseract(candidate_images[tesseract_variant])
+            candidates.append(
+                OCRCandidateResult(
+                    engine="tesseract",
+                    variant=tesseract_variant,
+                    text=text,
+                    mean_confidence=conf,
+                    evidence_score=score_ocr_candidate(text, conf),
+                    line_count=n_lines,
                 )
-            except Exception as exc:
-                warnings.append(f"Tesseract failed on {variant_name}: {exc.__class__.__name__}")
+            )
+        except Exception as exc:
+            warnings.append(f"Tesseract failed on {tesseract_variant}: {exc.__class__.__name__}")
 
     if not candidates:
+        recognition_ms = round((perf_counter() - recognition_started) * 1000)
+        timings_ms = {
+            "engine_check": engine_check_ms,
+            "preprocessing": preprocessing_ms,
+            "recognition": recognition_ms,
+            "total": round((perf_counter() - total_started) * 1000),
+        }
         return HybridOCRResult(
             selected_engine="none",
             selected_variant="none",
@@ -283,9 +346,45 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
                 "original_shape": variants.original_shape,
                 "processed_shape": variants.processed_shape,
             },
+            timings_ms=timings_ms,
         )
 
     best = max(candidates, key=lambda c: c.evidence_score)
+
+    if best.evidence_score < 22.0 and "denoised_binary" in candidate_images:
+        binary = candidate_images["denoised_binary"]
+        if availability["rapidocr_paddle_ppocrv4"]:
+            try:
+                text, conf, n_lines = _run_rapidocr(binary)
+                candidates.append(
+                    OCRCandidateResult(
+                        engine="rapidocr_paddle_ppocrv4",
+                        variant="denoised_binary",
+                        text=text,
+                        mean_confidence=conf,
+                        evidence_score=score_ocr_candidate(text, conf),
+                        line_count=n_lines,
+                    )
+                )
+            except Exception as exc:
+                warnings.append(f"RapidOCR failed on denoised_binary: {exc.__class__.__name__}")
+        best = max(candidates, key=lambda c: c.evidence_score)
+        if best.evidence_score < 22.0 and availability["tesseract_binary"]:
+            try:
+                text, conf, n_lines = _run_tesseract(binary)
+                candidates.append(
+                    OCRCandidateResult(
+                        engine="tesseract",
+                        variant="denoised_binary",
+                        text=text,
+                        mean_confidence=conf,
+                        evidence_score=score_ocr_candidate(text, conf),
+                        line_count=n_lines,
+                    )
+                )
+            except Exception as exc:
+                warnings.append(f"Tesseract failed on denoised_binary: {exc.__class__.__name__}")
+        best = max(candidates, key=lambda c: c.evidence_score)
 
     # Automatic orientation & circular unwrapping fallback when initial orientation has low domain evidence
     if availability["rapidocr_paddle_ppocrv4"] and best.evidence_score < 22.0:
@@ -296,6 +395,9 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
             "circular_unwrap": unwrap_circular_label(variants.clahe_enhanced),
         }
         for r_name, r_img in rotations.items():
+            if perf_counter() - recognition_started >= 20:
+                warnings.append("OCR recovery budget reached; verify unreadable label fields manually.")
+                break
             try:
                 text, conf, n_lines = _run_rapidocr(r_img)
                 cand = OCRCandidateResult(
@@ -317,6 +419,9 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
         seen_lines = {ln.strip().lower() for ln in merged_text.splitlines() if ln.strip()}
         extra_lines: list[str] = []
         for reg_name, reg_img in variants.region_crops:
+            if perf_counter() - recognition_started >= 20:
+                warnings.append("OCR region budget reached; verify small print manually.")
+                break
             try:
                 reg_text, reg_conf, reg_n = _run_rapidocr(reg_img)
                 candidates.append(
@@ -339,6 +444,25 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
                 continue
         if extra_lines:
             merged_text = (merged_text + "\n" + "\n".join(extra_lines)).strip()
+
+    recognition_ms = round((perf_counter() - recognition_started) * 1000)
+    timings_ms = {
+        "engine_check": engine_check_ms,
+        "preprocessing": preprocessing_ms,
+        "recognition": recognition_ms,
+        "total": round((perf_counter() - total_started) * 1000),
+    }
+    logger.info(
+        "OCR completed input_bytes=%d engine_check_ms=%d preprocessing_ms=%d "
+        "recognition_ms=%d total_ms=%d candidates=%d selected_engine=%s",
+        len(image_bytes),
+        engine_check_ms,
+        preprocessing_ms,
+        recognition_ms,
+        timings_ms["total"],
+        len(candidates),
+        best.engine,
+    )
 
     if best.mean_confidence < 0.65:
         warnings.append(
@@ -373,4 +497,5 @@ def run_hybrid_ocr(image_bytes: bytes) -> HybridOCRResult:
             "original_shape": list(variants.original_shape),
             "processed_shape": list(variants.processed_shape),
         },
+        timings_ms=timings_ms,
     )

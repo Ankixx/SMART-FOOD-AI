@@ -63,7 +63,8 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 90);
+      final picked = await _picker.pickImage(
+          source: source, imageQuality: 90, maxWidth: 1800);
       if (picked != null && mounted) {
         setState(() {
           _selectedImage = File(picked.path);

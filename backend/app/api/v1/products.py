@@ -1,12 +1,15 @@
 """FastAPI endpoints for product intelligence: barcode lookup, search, fusion, corrections, comparison, alternatives."""
 
 import json
+import logging
 import re
 from typing import Any
 import uuid
+from time import perf_counter
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.core.image_validation import read_limited_upload, validate_uploaded_image
@@ -39,6 +42,7 @@ from app.services.product_intelligence import (
 )
 
 router = APIRouter(prefix="/products", tags=["product-intelligence"])
+logger = logging.getLogger(__name__)
 
 
 def _build_ocr_record(
@@ -291,7 +295,7 @@ async def fuse_image_endpoint(
         except OpenFoodFactsError as exc:
             extra_warnings.append(f"Open Food Facts unavailable ({exc}); analyzing uploaded label image directly.")
 
-    ocr_res = run_hybrid_ocr(raw_bytes)
+    ocr_res = await run_in_threadpool(run_hybrid_ocr, raw_bytes)
     front_metadata = (
         _extract_front_package_metadata(ocr_res.text)
         if image_mode == "front_packaging"
@@ -350,6 +354,7 @@ async def fuse_image_endpoint(
         "selected_engine": ocr_res.selected_engine,
         "selected_variant": ocr_res.selected_variant,
         "mean_confidence": ocr_res.mean_confidence,
+        "timings_ms": ocr_res.timings_ms,
         "raw_text": ocr_res.text,
     }
     label_meta = extract_label_metadata(ocr_res.text)
@@ -368,6 +373,7 @@ async def fuse_image_endpoint(
         candidates: list[dict[str, Any]] = []
         search_warning = None
         if front_metadata.get("product_name") or front_metadata.get("brand"):
+            search_started = perf_counter()
             matches = search_products(
                 db=db,
                 query=front_metadata.get("product_name"),
@@ -375,6 +381,10 @@ async def fuse_image_endpoint(
                 page=1,
                 page_size=8,
                 include_live_off=True,
+            )
+            logger.info(
+                "Front-package catalog lookup completed total_ms=%d",
+                round((perf_counter() - search_started) * 1000),
             )
             candidates = matches["products"]
             search_warning = matches.get("warning")

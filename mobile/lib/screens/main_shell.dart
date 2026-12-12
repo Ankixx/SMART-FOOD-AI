@@ -10,12 +10,12 @@ import '../widgets/api_server_dialog.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/copilot_overlay.dart';
 import 'account_subscreens.dart';
-import 'compare_alternatives_screens.dart';
 import 'complaint_form_screen.dart';
 import 'history_screen.dart';
 import 'home_dashboard_screen.dart';
 import 'library_hub_screen.dart';
 import 'profiles_screen.dart';
+import 'product_comparison_screen.dart';
 import 'scan_hub_screen.dart';
 import 'wellness_screens.dart';
 
@@ -364,8 +364,9 @@ class _MainShellState extends State<MainShell> {
                 'Compare Products',
                 () => Navigator.of(context).push(
                   MaterialPageRoute(
-                      builder: (_) =>
-                          CompareProductsScreen(appState: widget.appState)),
+                    builder: (_) =>
+                        ProductComparisonScreen(appState: widget.appState),
+                  ),
                 ),
               ),
               const Divider(height: 1),

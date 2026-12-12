@@ -8,9 +8,9 @@ import '../models/customer_models.dart';
 import '../services/customer_service.dart';
 import '../widgets/common_widgets.dart';
 import 'account_subscreens.dart';
-import 'compare_alternatives_screens.dart';
 import 'library_hub_screen.dart';
 import 'profiles_screen.dart';
+import 'product_comparison_screen.dart';
 import 'scan_hub_screen.dart';
 import 'wellness_screens.dart';
 
@@ -389,8 +389,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 label: 'Compare Products',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                      builder: (_) =>
-                          CompareProductsScreen(appState: widget.appState)),
+                    builder: (_) =>
+                        ProductComparisonScreen(appState: widget.appState),
+                  ),
                 ),
               ),
               _CompactAction(

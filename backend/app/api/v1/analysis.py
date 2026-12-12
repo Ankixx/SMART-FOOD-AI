@@ -1,10 +1,13 @@
 """FastAPI endpoints for food label analysis, OCR diagnostics, KB lookup, and ML model registry."""
 
 import json
+import logging
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.core.image_validation import read_limited_upload, validate_uploaded_image
@@ -15,6 +18,7 @@ from app.schemas.analysis import FoodAnalysisResponse, TextAnalysisRequest
 from app.services.food_analyzer import analyze_label_image, analyze_label_text
 
 router = APIRouter(prefix="/analysis", tags=["food-analysis"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/label-text", response_model=FoodAnalysisResponse, summary="Analyze label ingredients and nutrition text")
@@ -41,8 +45,17 @@ async def analyze_image_endpoint(
         max_upload_size_mb=settings.max_upload_size_mb,
     )
 
+    started = perf_counter()
     try:
-        return analyze_label_image(raw_bytes, product_name=product_name)
+        result = await run_in_threadpool(
+            analyze_label_image, raw_bytes, product_name=product_name
+        )
+        logger.info(
+            "Food label analysis completed input_bytes=%d total_ms=%d",
+            len(raw_bytes),
+            round((perf_counter() - started) * 1000),
+        )
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

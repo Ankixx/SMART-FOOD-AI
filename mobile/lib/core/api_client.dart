@@ -164,9 +164,12 @@ class ApiClient {
           contentType: payload.mediaType,
         ),
       );
-      final streamed =
-          await _http.send(request).timeout(const Duration(seconds: 30));
-      return http.Response.fromStream(streamed);
+      final isOcr = path.contains('analy') ||
+          path.contains('fuse') || path.contains('medicine-scan');
+      return (() async {
+        final streamed = await _http.send(request);
+        return http.Response.fromStream(streamed);
+      })().timeout(Duration(seconds: isOcr ? 60 : 30));
     }, authenticated: authenticated);
   }
 
@@ -334,7 +337,8 @@ class ApiClient {
       return _decodeResponse(response);
     } on TimeoutException {
       throw const ApiException(
-          408, 'Request timed out. Check backend connection.');
+          408,
+          'Image analysis timed out. The server may still have completed processing; check your connection and retry.');
     } on SocketException {
       throw const ApiException(
           503, 'Cannot reach SmartFood AI server. Check API URL and network.');

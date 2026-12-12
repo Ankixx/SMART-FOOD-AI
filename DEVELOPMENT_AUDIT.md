@@ -5,6 +5,15 @@
 
 ## Current validation addendum â€” 2026-12-12
 
+### Physical Android preparation at `6f842fb`
+
+- Verified `integrate/mobile-and-admin` at `6f842fb`; preserved existing uncommitted public-web changes. No application source, database schema/data, `.env`, or ML artifacts were changed.
+- PostgreSQL 19 was running. FastAPI `/api/v1/health/ready` returned `ready` / `connected`; `/api/v1/analysis/models` confirmed active NOVA and nutrition `v1.0.0`, RapidOCR and Tesseract.
+- Wi-Fi IPv4: `192.168.29.212`. Reused the current APK because it is already compatible with this address: `http://192.168.29.212:8000/api/v1`. APK size **199,029,186 bytes**, SHA-256 `9AB37AB4CBAEA506633FE78323BA1892637BC5350E2837C67E0D0E91CF558321`; v2 signature verified. The API URL was found in the compiled Flutter kernel asset.
+- Temporary APK server: `http://192.168.29.212:8085/SmartFoodAI-debug.apk`. A complete laptop-side GET returned HTTP 200, 199,029,186 bytes and the expected SHA-256.
+- Added inbound Windows Firewall exceptions only for TCP 8000 and 8085 from `192.168.29.0/24` on the active Public profile. Windows Firewall remains enabled. Laptop-side checks passed; no physical Android device is attached, so phone-side access and installation remain pending.
+- Remove `SmartFoodMobileTesting20261212-API` and `SmartFoodMobileTesting20261212-APK` and stop temporary services after testing. See [the mobile testing checklist](docs/MOBILE_TESTING_CHECKLIST.md).
+
 ### Phase 7 public website continuation
 
 - Implemented the public React 19 + Vite 6 portal in `apps/public-web/` with all required route groups, responsive navigation and published-only CMS/API integration.
@@ -240,3 +249,14 @@ Verification executed:
 - ADB reported no connected devices. No backend listener was present on port 8000, so no physical install or phone connectivity check was performed. Live Gemini/RxNorm calls were not made.
 
 No PostgreSQL records, `backend/.env`, ML artifacts or model versions were changed. No public release, Git push, merge or model retraining occurred. Other worktree edits outside this milestone were left untouched and excluded from its checkpoint.
+
+User-reported administrator browser verification on 2026-12-10 passed all 13 checks, including Sessions management. The user approved Phase 6C. Current source changes comprise the verified knowledge-base cleanup and documentation. Git inspection found no additional Sessions source changes.
+
+## Handover milestone — 2026-12-12
+Implemented: preserved unfinished OCR/navigation work; fixed Flutter navigation tests and upload mock; added bounded OCR recovery, serialized shared inference and complete-response upload timeouts. Added START-DEMO.bat, STOP-DEMO.bat and managed APK-only server.
+Tested: offline backend 113 passed/1 deselected; final affected OCR suite 14 passed; Flutter 16 passed and analysis 0 errors/warnings (34 info); admin 20 passed, lint/build passed. PostgreSQL synthetic registration-to-admin, report/PDF, complaint review and notification workflows passed in rolled-back transactions. Initial empty-database aggregate assertion was unsuitable for live PostgreSQL and was replaced with record-scoped checks.
+Artifact: debug APK 199126903 bytes; SHA-256 B8BF28C853565AAC9B1CDA90CEA4D7C9E076A1866706728C45AB3C068B179269; v2 signature verified and full HTTP download hash matched. No additional rebuild.
+OCR: synthetic biscuit warm 8.306s to 2.112s with identical text; real-label validation remains pending. See docs/FACULTY_DEMO_GUIDE.md and docs/results/handover for measurements, limitations, URLs and demo cases.
+Pending/blockers: physical-device walkthrough and live Gemini (key absent, flags disabled); authoritative formulation-specific medicine information unavailable. Services remain available for testing; no persistent synthetic records, environment changes, model training, push or merge. Stop script reviewed but not executed to preserve service availability.
+
+Final network update: services restarted at 10.96.247.85; START/STOP management exercised successfully after fixing empty process-record handling. APK unchanged: set API Server Address to http://10.96.247.85:8000/api/v1 before login. Earlier statements that Stop was not executed are superseded.

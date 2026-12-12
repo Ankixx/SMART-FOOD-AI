@@ -12,11 +12,15 @@ import 'label_scanner_screen.dart';
 class ProductComparisonScreen extends StatefulWidget {
   final AppState appState;
   final List<Map<String, dynamic>> initialProducts;
+  final List<String> initialBarcodes;
+  final List<String> initialProductIds;
 
   const ProductComparisonScreen({
     super.key,
     required this.appState,
     this.initialProducts = const [],
+    this.initialBarcodes = const [],
+    this.initialProductIds = const [],
   });
 
   @override
@@ -37,9 +41,44 @@ class _ProductComparisonScreenState extends State<ProductComparisonScreen> {
   void initState() {
     super.initState();
     _selected.addAll(widget.initialProducts.take(4));
-    if (_selected.length >= 2) {
+    if (widget.initialBarcodes.isNotEmpty ||
+        widget.initialProductIds.isNotEmpty) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _resolveInitialSelection());
+    } else if (_selected.length >= 2) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _runComparison());
     }
+  }
+
+  Future<void> _resolveInitialSelection() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final errors = <String>[];
+    for (final productId in widget.initialProductIds) {
+      if (_selected.length >= 4) break;
+      try {
+        await _loadSelectedProduct(productId: productId);
+      } on ApiException catch (error) {
+        errors.add(error.message);
+      }
+    }
+    for (final barcode in widget.initialBarcodes) {
+      if (_selected.length >= 4) break;
+      try {
+        await _loadSelectedProduct(barcode: barcode);
+      } on ApiException catch (error) {
+        errors.add(error.message);
+      }
+    }
+    if (!mounted) return;
+    if (errors.isNotEmpty) {
+      setState(() => _error = errors.join('\n'));
+    }
+    if (_selected.length >= 2) await _runComparison();
+    if (mounted) setState(() => _loading = false);
   }
 
   @override
@@ -139,7 +178,9 @@ class _ProductComparisonScreenState extends State<ProductComparisonScreen> {
     try {
       final history = await CustomerService(widget.appState.api).getHistory();
       final selectable = history
-          .where((item) => item.productId != null || item.barcode != null)
+          .where((item) =>
+              (item.productId?.trim().isNotEmpty ?? false) ||
+              (item.barcode?.trim().isNotEmpty ?? false))
           .toList();
       if (!mounted) return;
       final selectedItem = await showModalBottomSheet<ScanHistoryItem>(
@@ -225,11 +266,27 @@ class _ProductComparisonScreenState extends State<ProductComparisonScreen> {
       }
       return;
     }
-    final path = productId != null
-        ? '/products/${Uri.encodeComponent(productId)}'
-        : '/products/barcode/${Uri.encodeComponent(barcode ?? '')}';
+    final normalizedId = productId?.trim();
+    final normalizedBarcode = barcode?.trim();
+    if ((normalizedId == null || normalizedId.isEmpty) &&
+        (normalizedBarcode == null || normalizedBarcode.isEmpty)) {
+      if (mounted) {
+        setState(() => _error = 'This saved product has no resolvable product ID or barcode.');
+      }
+      return;
+    }
+    final path = normalizedId != null && normalizedId.isNotEmpty
+        ? '/products/${Uri.encodeComponent(normalizedId)}'
+        : '/products/barcode/${Uri.encodeComponent(normalizedBarcode!)}';
     final response = await widget.appState.api.getJson(path);
-    final product = (response['product'] as Map).cast<String, dynamic>();
+    final rawProduct = response['product'];
+    if (rawProduct is! Map) {
+      if (mounted) {
+        setState(() => _error = 'The selected product record could not be loaded.');
+      }
+      return;
+    }
+    final product = rawProduct.cast<String, dynamic>();
     if (mounted) _addProduct(product);
   }
 

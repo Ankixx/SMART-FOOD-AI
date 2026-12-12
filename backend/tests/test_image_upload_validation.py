@@ -101,6 +101,7 @@ def test_front_packaging_extracts_provisional_metadata_and_returns_catalog_candi
         lambda _image: SimpleNamespace(
             text=text,
             selected_engine="test-ocr",
+            timings_ms={},
             selected_variant="test",
             mean_confidence=0.82,
             warnings=[],

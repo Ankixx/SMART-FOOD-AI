@@ -261,31 +261,35 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        SegmentedButton<ScanMode>(
-          segments: const [
-            ButtonSegment(
-                value: ScanMode.image,
-                icon: Icon(Icons.camera_alt_outlined),
-                label: Text('Label')),
-            ButtonSegment(
-                value: ScanMode.barcode,
-                icon: Icon(Icons.qr_code_scanner),
-                label: Text('Barcode')),
-            ButtonSegment(
-                value: ScanMode.manual,
-                icon: Icon(Icons.edit_note),
-                label: Text('Manual')),
-            ButtonSegment(
-                value: ScanMode.search,
-                icon: Icon(Icons.search),
-                label: Text('Search')),
-          ],
-          selected: {_mode},
-          onSelectionChanged: (s) => setState(() {
-            _mode = s.first;
-            _error = null;
-            _scannerActive = false;
-          }),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<ScanMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                  value: ScanMode.image,
+                  icon: Icon(Icons.camera_alt_outlined),
+                  label: Text('Label', maxLines: 1, softWrap: false)),
+              ButtonSegment(
+                  value: ScanMode.barcode,
+                  icon: Icon(Icons.qr_code_scanner),
+                  label: Text('Barcode', maxLines: 1, softWrap: false)),
+              ButtonSegment(
+                  value: ScanMode.manual,
+                  icon: Icon(Icons.edit_note),
+                  label: Text('Manual', maxLines: 1, softWrap: false)),
+              ButtonSegment(
+                  value: ScanMode.search,
+                  icon: Icon(Icons.search),
+                  label: Text('Search', maxLines: 1, softWrap: false)),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (s) => setState(() {
+              _mode = s.first;
+              _error = null;
+              _scannerActive = false;
+            }),
+          ),
         ),
         const SizedBox(height: 14),
         if (_error != null) ...[
@@ -307,6 +311,10 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
         if (_loading) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
+          Text(_mode == ScanMode.image
+              ? 'Uploading image and reading the label...'
+              : 'Please wait...'),
+          const SizedBox(height: 8),
         ],
         if (_mode == ScanMode.image) _buildImageSection(),
         if (_mode == ScanMode.barcode) _buildBarcodeSection(),
@@ -410,7 +418,13 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
             FilledButton.icon(
               onPressed: _loading ? null : _submitImage,
               icon: const Icon(Icons.analytics_outlined),
-              label: Text(_loading ? 'Analyzing...' : 'Analyze Label Image'),
+              label: Text(
+                _loading
+                    ? 'Analyzing...'
+                    : _error != null
+                        ? 'Retry Label Analysis'
+                        : 'Analyze Label Image',
+              ),
             ),
           ],
         ],
