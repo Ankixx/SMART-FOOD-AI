@@ -98,7 +98,7 @@ Automated backend, Flutter and administrator regressions passed for the enhanced
 - PDF/report focused regressions: **3 passed**, covering separate family consent, chart rendering and extracted family/comparison/alternative content.
 - Flutter: **13 passed**; analysis completed with 0 errors, 0 warnings and 34 informational findings.
 - Administrator web: lint and production build passed; Vitest **20/20**.
-- Fresh debug APK: **199,029,187 bytes**, SHA-256 `565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045`, v2 debug signature verified. The current Wi-Fi API address was embedded at build time.
+- Fresh debug APK: **199,029,186 bytes**, SHA-256 `9AB37AB4CBAEA506633FE78323BA1892637BC5350E2837C67E0D0E91CF558321`, v2 debug signature verified. The current Wi-Fi API address was embedded at build time.
 - No Android device is attached; no handset installation or physical feature result is claimed. The APK download server is not running.
 
 [Current verification chart](enhancements/final_verification_status.png) · [SVG](enhancements/final_verification_status.svg) · [Machine-readable results](enhancements/snapshot.json) · [Mobile testing checklist](../MOBILE_TESTING_CHECKLIST.md)

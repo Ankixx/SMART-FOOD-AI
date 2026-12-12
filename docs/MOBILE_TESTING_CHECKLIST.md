@@ -19,7 +19,7 @@
 - [x] `/api/v1/health` returned `ok`; PostgreSQL was queried read-only.
 - [x] `/api/v1/analysis/models` reported active NOVA and nutrition models at `v1.0.0`; RapidOCR and Tesseract were available.
 - [x] Flutter 3.50.2, Dart 3.14.2, Android SDK/build-tools 36.0.0, Java 17 and Android licenses verified.
-- [x] Fresh debug APK built from current source with `--dart-define=API_BASE_URL=http://192.168.29.212:8000/api/v1`; size **199,029,187 bytes**, SHA-256 `565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045`.
+- [x] Fresh debug APK built from current source with `--dart-define=API_BASE_URL=http://192.168.29.212:8000/api/v1`; size **199,029,186 bytes**, SHA-256 `9AB37AB4CBAEA506633FE78323BA1892637BC5350E2837C67E0D0E91CF558321`.
 - [x] APK metadata and v2 signature verified: package `com.smartfood.ai.smartfood_ai`, version `0.1.0` / code `1`, minimum API 24, target API 36, Android Debug signer. The build uses the API URL above.
 - [x] Backend readiness returned `ready` / `connected`; models and OCR engines were available.
 - [ ] Re-check the previously approved, Wi-Fi-only firewall rule before phone testing. No firewall settings were changed during this verification.

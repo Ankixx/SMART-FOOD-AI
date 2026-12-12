@@ -1,6 +1,6 @@
 {
   "date": "2026-12-12",
-  "checkpoint": "a78666a",
+  "checkpoint": "bc74a1c",
   "implementation": [
     "Family-aware recommendation evaluation using the existing engine",
     "Family-aware comparison and alternatives filtering",
@@ -35,8 +35,8 @@
   },
   "apk": {
     "path": "mobile/build/app/outputs/flutter-apk/app-debug.apk",
-    "bytes": 199029187,
-    "sha256": "565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045",
+    "bytes": 199029186,
+    "sha256": "9AB37AB4CBAEA506633FE78323BA1892637BC5350E2837C67E0D0E91CF558321",
     "signature_verified": true,
     "signature_scheme": "v2",
     "api_base_url": "http://192.168.29.212:8000/api/v1"
