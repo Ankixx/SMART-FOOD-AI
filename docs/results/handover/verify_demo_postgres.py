@@ -44,4 +44,3 @@ for check in [registration,integration]:
    print(json.dumps({'workflow':check.__name__,'status':'passed','database':'PostgreSQL','persistence':'rolled back'}),flush=True)
   finally:
    session.close();transaction.rollback()
-

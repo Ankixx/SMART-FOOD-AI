@@ -5,7 +5,8 @@ Set-Location $root
 $record=Join-Path $root 'logs/demo-processes.json'
 if($Action -eq 'Stop') {
  if(Test-Path $record) {
-  foreach($item in @(Get-Content $record -Raw | ConvertFrom-Json)) {
+  $saved=Get-Content $record -Raw | ConvertFrom-Json
+  foreach($item in $saved) {
    if(-not $item -or -not $item.pid){continue}
    $proc=Get-Process -Id $item.pid -ErrorAction SilentlyContinue
    if($proc -and $proc.Path -eq $item.path -and $proc.StartTime.ToUniversalTime().Ticks.ToString() -eq $item.started) {
@@ -20,7 +21,7 @@ if($Action -eq 'Stop') {
 }
 & "$PSScriptRoot/start_smartfood.ps1" -BindAddress 10.96.247.85
 $records=@()
-if(Test-Path $record){$records=@(Get-Content $record -Raw | ConvertFrom-Json)}
+if(Test-Path $record){$saved=Get-Content $record -Raw | ConvertFrom-Json; $records=@($saved | Where-Object { $_.pid })}
 foreach($service in @(
  @{port=8085;exe="$root/backend/.venv/Scripts/python.exe";args='scripts/serve_demo_apk.py --host 10.96.247.85';cwd=$root;name='apk-demo'},
  @{port=5174;exe=(Get-Command node.exe).Source;args='node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5174 --strictPort';cwd="$root/apps/admin-web";name='admin-demo'}
@@ -37,5 +38,3 @@ ConvertTo-Json -InputObject @($records) | Set-Content $record
 Write-Output 'APK: http://10.96.247.85:8085/smartfood-ai-debug.apk'
 Write-Output 'API: http://10.96.247.85:8000/api/v1/docs'
 Write-Output 'Admin (this computer): http://localhost:5174'
-
-
