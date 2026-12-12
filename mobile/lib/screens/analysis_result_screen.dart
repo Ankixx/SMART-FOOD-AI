@@ -796,7 +796,8 @@ class _ResultActionsCardState extends State<_ResultActionsCard> {
             for (final allergen in widget.data.explicitAllergens) allergen.name,
           ],
           'precautionary_allergens': [
-            for (final allergen in widget.data.precautionaryAllergens) allergen.name,
+            for (final allergen in widget.data.precautionaryAllergens)
+              allergen.name,
           ],
           'allergens': [
             ...widget.data.explicitAllergens.map((a) => a.name),
@@ -828,7 +829,8 @@ class _ResultActionsCardState extends State<_ResultActionsCard> {
           if (familyAnalysis != null) 'family_analysis': familyAnalysis,
           if (widget.data.recommendation?.alternatives.isNotEmpty == true)
             'healthier_alternatives': [
-              for (final alternative in widget.data.recommendation!.alternatives)
+              for (final alternative
+                  in widget.data.recommendation!.alternatives)
                 {
                   'product_id': alternative.productId,
                   'barcode': alternative.barcode,
@@ -836,7 +838,8 @@ class _ResultActionsCardState extends State<_ResultActionsCard> {
                   'brand': alternative.brand,
                   'nutrition_grade': alternative.nutritionGrade,
                   'nova_class': alternative.novaClass,
-                  if (alternative.reason != null) 'reasons': [alternative.reason],
+                  if (alternative.reason != null)
+                    'reasons': [alternative.reason],
                 },
             ],
           if (widget.data.rawPayload['source_metadata'] != null)

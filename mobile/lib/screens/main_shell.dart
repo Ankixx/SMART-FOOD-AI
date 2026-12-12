@@ -48,7 +48,8 @@ class _MainShellState extends State<MainShell> {
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(title)),
-          body: LibraryHubScreen(appState: widget.appState, initialSection: section),
+          body: LibraryHubScreen(
+              appState: widget.appState, initialSection: section),
         ),
       ),
     );
@@ -63,7 +64,8 @@ class _MainShellState extends State<MainShell> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('This permanently deletes your SmartFood AI account, scans, and profile data. Enter your password to confirm.'),
+            const Text(
+                'This permanently deletes your SmartFood AI account, scans, and profile data. Enter your password to confirm.'),
             const SizedBox(height: 10),
             TextField(
               controller: passCtrl,
@@ -73,9 +75,12 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: SmartFoodTheme.dangerRed),
+            style: FilledButton.styleFrom(
+                backgroundColor: SmartFoodTheme.dangerRed),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete'),
           ),
@@ -86,7 +91,9 @@ class _MainShellState extends State<MainShell> {
       try {
         await widget.appState.deleteAccount(passCtrl.text);
       } on ApiException catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        if (mounted)
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -155,8 +162,11 @@ class _MainShellState extends State<MainShell> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? SmartFoodTheme.darkSurface : SmartFoodTheme.lightSurface,
-        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4))),
+        color:
+            isDark ? SmartFoodTheme.darkSurface : SmartFoodTheme.lightSurface,
+        border: Border(
+            top: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.4))),
       ),
       child: SafeArea(
         top: false,
@@ -183,19 +193,26 @@ class _MainShellState extends State<MainShell> {
               GestureDetector(
                 onTap: () => setState(() => _tab = 2),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                   decoration: BoxDecoration(
-                    color: _tab == 2 ? SmartFoodTheme.secondaryTeal : SmartFoodTheme.primaryEmerald,
+                    color: _tab == 2
+                        ? SmartFoodTheme.secondaryTeal
+                        : SmartFoodTheme.primaryEmerald,
                     borderRadius: BorderRadius.circular(22),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 22),
+                      const Icon(Icons.qr_code_scanner_rounded,
+                          color: Colors.white, size: 22),
                       const SizedBox(width: 6),
                       Text(
                         l10n.t('navScan'),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13),
                       ),
                     ],
                   ),
@@ -238,8 +255,10 @@ class _MainShellState extends State<MainShell> {
                 backgroundColor: SmartFoodTheme.primaryEmerald,
                 foregroundColor: Colors.white,
                 child: Text(
-                  (user?.name.isNotEmpty == true ? user!.name[0] : 'S').toUpperCase(),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                  (user?.name.isNotEmpty == true ? user!.name[0] : 'S')
+                      .toUpperCase(),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 20),
                 ),
               ),
               const SizedBox(width: 14),
@@ -247,10 +266,14 @@ class _MainShellState extends State<MainShell> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(user?.name ?? 'User', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-                    Text(user?.email ?? '', style: Theme.of(context).textTheme.bodySmall),
+                    Text(user?.name ?? 'User',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 17)),
+                    Text(user?.email ?? '',
+                        style: Theme.of(context).textTheme.bodySmall),
                     if (user?.phone != null && user!.phone.isNotEmpty)
-                      Text(user.phone, style: Theme.of(context).textTheme.bodySmall),
+                      Text(user.phone,
+                          style: Theme.of(context).textTheme.bodySmall),
                   ],
                 ),
               ),
@@ -269,10 +292,13 @@ class _MainShellState extends State<MainShell> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.favorite_outline),
                 title: const Text('Personal Health Preferences'),
-                subtitle: Text('Active: ${widget.appState.selectedProfileLabel}'),
+                subtitle:
+                    Text('Active: ${widget.appState.selectedProfileLabel}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ProfilesScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          ProfilesScreen(appState: widget.appState)),
                 ),
               ),
               const Divider(height: 1),
@@ -283,7 +309,9 @@ class _MainShellState extends State<MainShell> {
                 subtitle: const Text('SmartFood Free Plan'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => SubscriptionUsageScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          SubscriptionUsageScreen(appState: widget.appState)),
                 ),
               ),
             ],
@@ -297,18 +325,29 @@ class _MainShellState extends State<MainShell> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Column(
             children: [
-              _menuTile(Icons.family_restroom_outlined, 'Family Profiles', () => setState(() => _tab = 3)),
+              _menuTile(Icons.family_restroom_outlined, 'Family Profiles',
+                  () => setState(() => _tab = 3)),
               const Divider(height: 1),
-              _menuTile(Icons.history_rounded, 'Scan History & Insights', () => setState(() => _tab = 1)),
+              _menuTile(Icons.history_rounded, 'Scan History & Insights',
+                  () => setState(() => _tab = 1)),
               const Divider(height: 1),
-              _menuTile(Icons.shopping_cart_outlined, 'Grocery Lists',
-                  () => _openLibrarySection(LibrarySection.grocery, 'Grocery Lists')),
+              _menuTile(
+                  Icons.shopping_cart_outlined,
+                  'Grocery Lists',
+                  () => _openLibrarySection(
+                      LibrarySection.grocery, 'Grocery Lists')),
               const Divider(height: 1),
-              _menuTile(Icons.bookmark_outline, 'Saved Products',
-                  () => _openLibrarySection(LibrarySection.saved, 'Saved Products')),
+              _menuTile(
+                  Icons.bookmark_outline,
+                  'Saved Products',
+                  () => _openLibrarySection(
+                      LibrarySection.saved, 'Saved Products')),
               const Divider(height: 1),
-              _menuTile(Icons.picture_as_pdf_outlined, 'PDF Analysis Reports',
-                  () => _openLibrarySection(LibrarySection.reports, 'PDF Analysis Reports')),
+              _menuTile(
+                  Icons.picture_as_pdf_outlined,
+                  'PDF Analysis Reports',
+                  () => _openLibrarySection(
+                      LibrarySection.reports, 'PDF Analysis Reports')),
             ],
           ),
         ),
@@ -324,33 +363,22 @@ class _MainShellState extends State<MainShell> {
                 Icons.compare_arrows_rounded,
                 'Compare Products',
                 () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => CompareProductsScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          CompareProductsScreen(appState: widget.appState)),
                 ),
               ),
               const Divider(height: 1),
-              _menuTile(Icons.auto_awesome_rounded, 'SmartFood Copilot AI', () => _copilot.open()),
+              _menuTile(Icons.auto_awesome_rounded, 'SmartFood Copilot AI',
+                  () => _copilot.open()),
               const Divider(height: 1),
               _menuTile(
                 Icons.medication_outlined,
                 'Medicine Packaging Scanner',
                 () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => MedicineScannerScreen(appState: widget.appState)),
-                ),
-              ),
-              const Divider(height: 1),
-              _menuTile(
-                Icons.biotech_outlined,
-                'Lab Report Analysis',
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => LabReportScreen(appState: widget.appState)),
-                ),
-              ),
-              const Divider(height: 1),
-              _menuTile(
-                Icons.description_outlined,
-                'Medical Document Info',
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => MedicalDocumentScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          MedicineScannerScreen(appState: widget.appState)),
                 ),
               ),
             ],
@@ -372,7 +400,8 @@ class _MainShellState extends State<MainShell> {
                   value: widget.appState.languageCode,
                   underline: const SizedBox.shrink(),
                   items: AppL10n.supportedLanguages
-                      .map((lang) => DropdownMenuItem(value: lang['code'], child: Text(lang['label']!)))
+                      .map((lang) => DropdownMenuItem(
+                          value: lang['code'], child: Text(lang['label']!)))
                       .toList(),
                   onChanged: (v) {
                     if (v != null) widget.appState.setLanguage(v);
@@ -388,9 +417,12 @@ class _MainShellState extends State<MainShell> {
                   value: widget.appState.themeMode,
                   underline: const SizedBox.shrink(),
                   items: const [
-                    DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-                    DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-                    DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+                    DropdownMenuItem(
+                        value: ThemeMode.system, child: Text('System')),
+                    DropdownMenuItem(
+                        value: ThemeMode.light, child: Text('Light')),
+                    DropdownMenuItem(
+                        value: ThemeMode.dark, child: Text('Dark')),
                   ],
                   onChanged: (m) {
                     if (m != null) widget.appState.setThemeMode(m);
@@ -408,14 +440,17 @@ class _MainShellState extends State<MainShell> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: const Icon(Icons.edit_outlined, size: 18),
-                onTap: () => showApiServerDialog(context, widget.appState).then((_) => setState(() {})),
+                onTap: () => showApiServerDialog(context, widget.appState)
+                    .then((_) => setState(() {})),
               ),
               const Divider(height: 1),
               _menuTile(
                 Icons.notifications_outlined,
                 'Notifications',
                 () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => NotificationsScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          NotificationsScreen(appState: widget.appState)),
                 ),
               ),
             ],
@@ -433,36 +468,48 @@ class _MainShellState extends State<MainShell> {
                 Icons.privacy_tip_outlined,
                 'Consent & Health Data Controls',
                 () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ProfilesScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          ProfilesScreen(appState: widget.appState)),
                 ),
               ),
               const Divider(height: 1),
-              _menuTile(Icons.delete_sweep_outlined, 'Clear Copilot Chat History', () {
+              _menuTile(
+                  Icons.delete_sweep_outlined, 'Clear Copilot Chat History',
+                  () {
                 _copilot.clearConversation();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Copilot chat history cleared.')),
+                  const SnackBar(
+                      content: Text('Copilot chat history cleared.')),
                 );
               }),
               const Divider(height: 1),
-              _menuTile(Icons.heart_broken_outlined, 'Delete Stored Health Data', () async {
+              _menuTile(
+                  Icons.heart_broken_outlined, 'Delete Stored Health Data',
+                  () async {
                 try {
-                  await CustomerService(widget.appState.api).deleteHealthProfile();
+                  await CustomerService(widget.appState.api)
+                      .deleteHealthProfile();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Stored health data deleted.')),
+                      const SnackBar(
+                          content: Text('Stored health data deleted.')),
                     );
                   }
                 } on ApiException catch (e) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(e.message)));
                   }
                 }
               }),
               const Divider(height: 1),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.no_accounts_outlined, color: SmartFoodTheme.dangerRed),
-                title: const Text('Delete Account', style: TextStyle(color: SmartFoodTheme.dangerRed)),
+                leading: const Icon(Icons.no_accounts_outlined,
+                    color: SmartFoodTheme.dangerRed),
+                title: const Text('Delete Account',
+                    style: TextStyle(color: SmartFoodTheme.dangerRed)),
                 onTap: _confirmDeleteAccount,
               ),
             ],
@@ -480,7 +527,9 @@ class _MainShellState extends State<MainShell> {
                 Icons.report_problem_outlined,
                 'Report a Food Issue / Complaint',
                 () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ComplaintFormScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          ComplaintFormScreen(appState: widget.appState)),
                 ),
               ),
               const Divider(height: 1),
@@ -488,7 +537,9 @@ class _MainShellState extends State<MainShell> {
                 Icons.help_outline_rounded,
                 'Help, App Tour & Disclaimers',
                 () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => SupportInfoScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          SupportInfoScreen(appState: widget.appState)),
                 ),
               ),
             ],
@@ -533,7 +584,9 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? Theme.of(context).colorScheme.primary : SmartFoodTheme.secondaryText;
+    final color = selected
+        ? Theme.of(context).colorScheme.primary
+        : SmartFoodTheme.secondaryText;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),

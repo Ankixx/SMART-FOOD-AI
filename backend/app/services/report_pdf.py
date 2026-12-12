@@ -37,7 +37,6 @@ def _nutrient_charts(report_payload: dict[str, Any]) -> list[Any]:
                         f"{key.replace('_', ' ').title()} ({units[0]})",
                         [str(item.get("name") or f"Product {index + 1}") for index, item in enumerate(products)],
                         [float(value) for value in values],
-                        styles,
                     )
                 )
             return charts
@@ -53,7 +52,6 @@ def _nutrient_charts(report_payload: dict[str, Any]) -> list[Any]:
                 f"{label} ({unit})" if unit else label,
                 [str(report_payload.get("product_name") or "Product")],
                 [float(item["value"])],
-                styles,
             )
         )
         if len(charts) >= 4:
@@ -61,7 +59,7 @@ def _nutrient_charts(report_payload: dict[str, Any]) -> list[Any]:
     return charts
 
 
-def _bar_chart(title: str, labels: list[str], values: list[float], styles: Any) -> Drawing:
+def _bar_chart(title: str, labels: list[str], values: list[float]) -> Drawing:
     drawing = Drawing(178 * mm, 60 * mm)
     drawing.add(String(0, 55 * mm, title, fontName="Helvetica-Bold", fontSize=8.5))
     chart = VerticalBarChart()

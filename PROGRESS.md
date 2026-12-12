@@ -1,7 +1,25 @@
 # SmartFood AI — Project Progress Tracker
 
 **Current milestone** Phase 6F — final administrator testing and security verification checkpoint (on `integrate/mobile-and-admin`).
-**Last Updated:** 2026-12-11
+**Last Updated:** 2026-12-12
+
+## Phase 7 — Public Website (Implemented; publication pending)
+
+**Implemented:** Replaced the public placeholder with a responsive React 19 public portal covering Home, About, Objectives, Features, How It Works, AI/ML Technology, Screenshots, APK Download, Release Notes/Version data, Installation guidance, FAQ, Team, Contact/Support, Privacy and Terms routes. The site consumes `/api/v1/public/content`, `/faqs`, `/releases/latest` and `/releases`; it displays "Coming soon" without inventing a download link. APK cards show only backend-provided verified release metadata and generate a download link only when `download_available` is true.
+
+**Verified:** `npm.cmd run build` in `apps/public-web` passed; Vite produced `dist/index.html` and hashed assets. A local preview on `127.0.0.1:5173` returned HTTP 200. No live CMS/APK browser walkthrough was performed because the backend was stopped during this continuation and no published CMS rows or owner-approved public APK were present.
+
+**Pending:** Live public API integration, route-by-route browser review, real CMS publication, production APK signing and owner authorization for public distribution. Public privacy/terms remain subject to explicit review and publication.
+
+## Intelligence and functionality enhancement (verified with limitations)
+
+Started at local commit `a78666a` on `integrate/mobile-and-admin`. Added front-packaging recognition to the existing label scan, with provisional OCR metadata, local/Open Food Facts catalog candidates, explicit candidate selection, and barcode/back-label guidance when no match is available. Existing back-label OCR remains. SmartFood Copilot now supports bounded conversation history and an optional server-side Gemini provider; the provider is disabled by default and requires in-app consent before sending questions or selected product/profile context. Deterministic screening remains the fallback, and allergy/diet conflicts or non-conditional verdicts stay on the local safety path.
+
+Medicine packaging OCR remains local and provisional. Added manual name search against NLM RxNorm only after explicit query consent; RxNorm is a terminology source, not an Indian approval or safety database. No unsupported uses, contraindications, side effects, interactions, or pregnancy/age guidance are invented. Removed Lab Report and Medical Document screens, service calls, and backend routes; no stored records were changed. Fixed personalized-comparison identity mapping for duplicate product names and family allergy checks.
+
+**Verified:** Focused backend tests passed, including family/report consent checks; the final offline suite passed **109 tests** with 1 live-service test deselected. Flutter tests **13/13 passed**; Flutter analysis **0 errors, 0 warnings, 34 informational notices**; administrator lint passed, **20/20 tests passed**, and the production build passed. The fresh debug APK is at `mobile/build/app/outputs/flutter-apk/app-debug.apk`, size **199,029,187 bytes**, SHA-256 `565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045`; Android v2 signature and package metadata verified. The build used the current Wi-Fi address `192.168.29.212`. No ADB device was connected, so physical installation and phone-to-backend feature testing remain untested.
+
+**Limitations:** No India-authoritative medicine information source is currently integrated; medicine-specific clinical fields remain unavailable pending one. Live Gemini/RxNorm calls were not made during tests (provider/network behavior was mocked or not configured). No database, `.env`, or trained ML artifacts were changed. Concurrent edits outside this milestone were preserved and excluded from its local checkpoint.
 
 ## Phase 6F — Final Administrator Testing and Security (Verified)
 
@@ -25,9 +43,11 @@ No physical Android device is currently authorized/connected, so installation, p
 
 Implemented family-wide recommendation evaluation using existing profile ownership and consent boundaries; individual profiles are evaluated independently and allergy conflicts remain visible. Comparison supports barcode, label/camera/gallery, search, history and saved-product sources and refuses unfair or incomplete rankings. Actual-data nutrient charts and detailed NOVA/grade/allergen/additive/family presentation were added to existing Flutter screens. Alternatives now filter family allergy conflicts, compare real category records, and support save/grocery actions. Reports include family suitability, comparison, alternative and limitation payloads.
 
-Verified backend offline **101 passed, 1 deselected**, critical product/recommendation/support **19 passed**, Flutter **13/13**, Flutter analysis with **0 errors/0 warnings**, and administrator lint/Vitest/build (**20/20**). The enhanced PDF smoke generated a valid PDF. Final debug APK size is **199,027,892** bytes with SHA-256 `87CCC696D8261EE4434ACEA8DF09510FBC4C8CAE6B897B52D290CCE7CD2B1D12`.
+Verified backend offline **109 passed, 1 live-service test deselected** (2 warnings); Flutter **13/13** and analysis **0 errors/0 warnings, 34 informational findings**; administrator lint/build passed and Vitest **20/20**. Added checks that PDF charts, comparison data, family allergy warnings and alternatives render as text, and that family report sections are withheld without family-profile consent. Fixed PDF chart rendering and a malformed label-scanner widget. Health-profile details are no longer sent for screening after consent is revoked.
 
-Physical-device feature testing and real label/OCR benchmark remain pending. See [the enhanced checkpoint](docs/ENHANCED_MOBILE_CHECKPOINT.md) and [result snapshot](docs/results/enhancements/snapshot.json).
+Built a fresh debug APK from the current source for `http://192.168.29.212:8000/api/v1`; its size is **199,029,187** bytes and SHA-256 is `565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045`. Android SDK verification confirms a valid v2 debug signature. PostgreSQL readiness and both trained ML models were verified; no migrations or retraining were performed. ADB found no physical device, and the local APK HTTP download server is not running.
+
+Physical-device feature testing and real label/OCR benchmark remain pending. See [the enhanced checkpoint](docs/ENHANCED_MOBILE_CHECKPOINT.md), [updated result snapshot](docs/results/enhancements/snapshot.json), and [final verification chart](docs/results/enhancements/final_verification_status.png).
 
 ## Phase 6E
 

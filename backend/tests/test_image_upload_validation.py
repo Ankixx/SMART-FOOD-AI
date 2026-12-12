@@ -1,6 +1,7 @@
 """Regression tests for image upload MIME, signature, and decode validation."""
 
 from io import BytesIO
+from types import SimpleNamespace
 
 from PIL import Image
 
@@ -77,23 +78,69 @@ def test_declared_image_type_must_match_bytes(client):
     assert response.status_code == 400
 
 
-def test_lab_pdf_extracts_printed_text_only_with_consent(client):
-    from app.api.v1.deps import get_current_user
-    from reportlab.pdfgen import canvas
+def test_retired_medical_document_endpoints_are_not_registered(client):
+    assert client.post("/api/v1/wellness/lab-report").status_code == 404
+    assert client.post("/api/v1/wellness/medical-document").status_code == 404
 
-    # Authentication is exercised separately. This checks the consent and file boundary.
-    client.app.dependency_overrides[get_current_user] = lambda: object()
-    buffer = BytesIO()
-    document = canvas.Canvas(buffer, pageCompression=1)
-    document.drawString(40, 750, "Hemoglobin 13.1")
-    document.save()
-    files = {"file": ("report.pdf", buffer.getvalue(), "application/pdf")}
-    path = "/api/v1/wellness/lab-report"
-    assert client.post(path, files=files).status_code == 403
-    consent = {"consent_granted": "true"}
-    response = client.post(path, files=files, data=consent)
+
+def test_front_packaging_extracts_provisional_metadata_and_returns_catalog_candidates(
+    client, monkeypatch
+):
+    from app.api.v1.products import _extract_front_package_metadata
+
+    text = "Cocoa Bar\nBrand: Good Bites\nFlavour: Cocoa\nVariant: Chocolate\n40 g"
+    assert _extract_front_package_metadata(text) == {
+        "product_name": "Cocoa Bar",
+        "brand": "Good Bites",
+        "flavour": "Cocoa",
+        "variant": "Chocolate",
+        "quantity_text": "40 g",
+    }
+    monkeypatch.setattr(
+        "app.api.v1.products.run_hybrid_ocr",
+        lambda _image: SimpleNamespace(
+            text=text,
+            selected_engine="test-ocr",
+            selected_variant="test",
+            mean_confidence=0.82,
+            warnings=[],
+        ),
+    )
+    candidate = {
+        "name": "Cocoa Bar",
+        "brand": "Good Bites",
+        "barcode": "1234567890123",
+        "source_metadata": {"source": "open_food_facts"},
+    }
+    calls = []
+
+    def fake_search(**kwargs):
+        calls.append(kwargs)
+        return {"products": [candidate], "warning": None}
+
+    monkeypatch.setattr("app.api.v1.products.search_products", fake_search)
+    response = client.post(
+        "/api/v1/products/fuse-image",
+        data={"image_mode": "front_packaging", "vision_consent": "false"},
+        files={"file": ("front.jpg", _make_image_bytes("JPEG"), "image/jpeg")},
+    )
     assert response.status_code == 200
-    marker = response.json()["extracted"]["markers"][0]
-    assert marker["value"] == 13.1 and marker["unit"] is None
-    invalid = {"file": ("report.pdf", b"plain text", "application/pdf")}
-    assert client.post(path, files=invalid, data=consent).status_code == 400
+    front = response.json()["front_packaging"]
+    assert front["metadata_status"] == "provisional_ocr"
+    assert front["candidate_selection_required"] is True
+    assert front["candidates"][0]["barcode"] == candidate["barcode"]
+    assert calls[0]["query"] == "Cocoa Bar"
+    assert calls[0]["brand"] == "Good Bites"
+
+    monkeypatch.setattr(
+        "app.api.v1.products.search_products",
+        lambda **_kwargs: {"products": [], "warning": "Open Food Facts unavailable"},
+    )
+    unknown = client.post(
+        "/api/v1/products/fuse-image",
+        data={"image_mode": "front_packaging", "vision_consent": "false"},
+        files={"file": ("front.jpg", _make_image_bytes("JPEG"), "image/jpeg")},
+    )
+    assert unknown.status_code == 200
+    assert unknown.json()["front_packaging"]["candidates"] == []
+    assert "barcode or upload the back label" in unknown.json()["front_packaging"]["next_step"]

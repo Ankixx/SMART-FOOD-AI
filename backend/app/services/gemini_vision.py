@@ -10,9 +10,11 @@ import httpx
 from app.core.config import get_settings
 
 _GEMINI_PROMPT = """Extract ONLY clearly legible text and values from this food packaging image.
+For a front-of-package image, prioritize the printed product name, brand, flavour/variant, and net quantity.
 Return strict JSON with keys:
 - product_name (string or null)
 - brand (string or null)
+- flavour (string or null)
 - variant (string or null)
 - quantity_text (string or null)
 - nutrition_basis ("per_100g", "per_100ml", "per_serving", or null)

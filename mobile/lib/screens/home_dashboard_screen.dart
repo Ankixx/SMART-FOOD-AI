@@ -64,7 +64,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       setState(() {
         _insights = results[0] as ScanInsightsModel;
         _recent = (results[1] as List<ScanHistoryItem>).take(4).toList();
-        _unreadNotifs = (results[2] as ({List<NotificationItemModel> items, int unreadCount})).unreadCount;
+        _unreadNotifs = (results[2] as ({
+          List<NotificationItemModel> items,
+          int unreadCount
+        }))
+            .unreadCount;
       });
     } catch (_) {
       // Keep dashboard usable offline/when empty
@@ -81,23 +85,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return 'SF';
     if (parts.length == 1) return parts[0].substring(0, 1).toUpperCase();
     return (parts[0][0] + parts.last[0]).toUpperCase();
   }
 
   void _openScan(String title, ScanMode mode, {ImageSource? autoPick}) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ScanFlowPage(
-          appState: widget.appState,
-          title: title,
-          initialMode: mode,
-          autoPickSource: autoPick,
-        ),
-      ),
-    ).then((_) => _loadDashboard());
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => ScanFlowPage(
+              appState: widget.appState,
+              title: title,
+              initialMode: mode,
+              autoPickSource: autoPick,
+            ),
+          ),
+        )
+        .then((_) => _loadDashboard());
   }
 
   void _openLibrary(LibrarySection section, String title) {
@@ -105,7 +112,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(title)),
-          body: LibraryHubScreen(appState: widget.appState, initialSection: section),
+          body: LibraryHubScreen(
+              appState: widget.appState, initialSection: section),
         ),
       ),
     );
@@ -129,7 +137,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 radius: 22,
                 backgroundColor: SmartFoodTheme.primaryEmerald,
                 foregroundColor: Colors.white,
-                child: Text(_initials(userName), style: const TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(_initials(userName),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -138,7 +147,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   children: [
                     Text(
                       '${_greeting()}, $userName',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -147,12 +159,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.person_pin_circle_outlined, size: 14, color: SmartFoodTheme.secondaryTeal),
+                          const Icon(Icons.person_pin_circle_outlined,
+                              size: 14, color: SmartFoodTheme.secondaryTeal),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
                               'Profile: ${widget.appState.selectedProfileLabel}',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
                                     color: SmartFoodTheme.secondaryText,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -172,7 +188,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     tooltip: 'Notifications',
                     icon: const Icon(Icons.notifications_outlined),
                     onPressed: () => Navigator.of(context)
-                        .push(MaterialPageRoute(builder: (_) => NotificationsScreen(appState: widget.appState)))
+                        .push(MaterialPageRoute(
+                            builder: (_) =>
+                                NotificationsScreen(appState: widget.appState)))
                         .then((_) => _loadDashboard()),
                   ),
                   if (_unreadNotifs > 0)
@@ -181,10 +199,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       top: 8,
                       child: Container(
                         padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(color: SmartFoodTheme.dangerRed, shape: BoxShape.circle),
+                        decoration: const BoxDecoration(
+                            color: SmartFoodTheme.dangerRed,
+                            shape: BoxShape.circle),
                         child: Text(
                           '$_unreadNotifs',
-                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold),
                         ),
                       ),
                     ),
@@ -212,7 +235,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         color: SmartFoodTheme.accentLime.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.document_scanner_rounded, color: SmartFoodTheme.accentLime, size: 24),
+                      child: const Icon(Icons.document_scanner_rounded,
+                          color: SmartFoodTheme.accentLime, size: 24),
                     ),
                     const SizedBox(width: 12),
                     const Expanded(
@@ -221,12 +245,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         children: [
                           Text(
                             'Smart Food Scanner',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 17),
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 17),
                           ),
                           SizedBox(height: 2),
                           Text(
                             'Scan labels, barcodes, or upload photos for grounded screening.',
-                            style: TextStyle(color: Color(0xFFD2EBE4), fontSize: 12.5),
+                            style: TextStyle(
+                                color: Color(0xFFD2EBE4), fontSize: 12.5),
                           ),
                         ],
                       ),
@@ -241,7 +269,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     _ScannerActionChip(
                       icon: Icons.camera_alt_rounded,
                       label: 'Food Label',
-                      onTap: () => _openScan('Scan Food Label', ScanMode.image, autoPick: ImageSource.camera),
+                      onTap: () => _openScan('Scan Food Label', ScanMode.image,
+                          autoPick: ImageSource.camera),
                     ),
                     _ScannerActionChip(
                       icon: Icons.qr_code_scanner_rounded,
@@ -251,17 +280,21 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     _ScannerActionChip(
                       icon: Icons.photo_library_outlined,
                       label: 'Gallery',
-                      onTap: () => _openScan('Upload Label Image', ScanMode.image, autoPick: ImageSource.gallery),
+                      onTap: () => _openScan(
+                          'Upload Label Image', ScanMode.image,
+                          autoPick: ImageSource.gallery),
                     ),
                     _ScannerActionChip(
                       icon: Icons.edit_note_rounded,
                       label: 'Manual',
-                      onTap: () => _openScan('Manual Food Entry', ScanMode.manual),
+                      onTap: () =>
+                          _openScan('Manual Food Entry', ScanMode.manual),
                     ),
                     _ScannerActionChip(
                       icon: Icons.search_rounded,
                       label: 'Search',
-                      onTap: () => _openScan('Search Products', ScanMode.search),
+                      onTap: () =>
+                          _openScan('Search Products', ScanMode.search),
                     ),
                   ],
                 ),
@@ -335,20 +368,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 icon: Icons.medication_outlined,
                 label: 'Medicine Scanner',
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => MedicineScannerScreen(appState: widget.appState)),
-                ),
-              ),
-              _CompactAction(
-                icon: Icons.biotech_outlined,
-                label: 'Lab Report Analysis',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => LabReportScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          MedicineScannerScreen(appState: widget.appState)),
                 ),
               ),
               _CompactAction(
                 icon: Icons.shopping_cart_outlined,
                 label: 'Grocery List',
-                onTap: () => _openLibrary(LibrarySection.grocery, 'Grocery Lists'),
+                onTap: () =>
+                    _openLibrary(LibrarySection.grocery, 'Grocery Lists'),
               ),
               _CompactAction(
                 icon: Icons.family_restroom_rounded,
@@ -359,25 +388,31 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 icon: Icons.compare_arrows_rounded,
                 label: 'Compare Products',
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => CompareProductsScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          CompareProductsScreen(appState: widget.appState)),
                 ),
               ),
               _CompactAction(
                 icon: Icons.bookmark_outline,
                 label: 'Saved Products',
-                onTap: () => _openLibrary(LibrarySection.saved, 'Saved Products'),
+                onTap: () =>
+                    _openLibrary(LibrarySection.saved, 'Saved Products'),
               ),
               _CompactAction(
                 icon: Icons.favorite_outline,
                 label: 'Health Profile',
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ProfilesScreen(appState: widget.appState)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          ProfilesScreen(appState: widget.appState)),
                 ),
               ),
               _CompactAction(
                 icon: Icons.picture_as_pdf_outlined,
                 label: 'PDF Reports',
-                onTap: () => _openLibrary(LibrarySection.reports, 'PDF Analysis Reports'),
+                onTap: () => _openLibrary(
+                    LibrarySection.reports, 'PDF Analysis Reports'),
               ),
               _CompactAction(
                 icon: Icons.auto_awesome_rounded,
@@ -399,10 +434,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             SmartFoodCard(
               child: Row(
                 children: [
-                  const Icon(Icons.qr_code_scanner_rounded, color: SmartFoodTheme.secondaryTeal),
+                  const Icon(Icons.qr_code_scanner_rounded,
+                      color: SmartFoodTheme.secondaryTeal),
                   const SizedBox(width: 12),
                   const Expanded(
-                    child: Text('No scans recorded yet. Scan a food label or barcode to see your real history here.'),
+                    child: Text(
+                        'No scans recorded yet. Scan a food label or barcode to see your real history here.'),
                   ),
                 ],
               ),
@@ -421,17 +458,23 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           children: [
                             Text(
                               item.productName ?? 'Analyzed Product',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               '${item.sourceType} • ${item.createdAt.split('T').first}',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: SmartFoodTheme.secondaryText),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                      color: SmartFoodTheme.secondaryText),
                             ),
                           ],
                         ),
                       ),
-                      if (item.verdict != null) VerdictBadge(verdict: item.verdict!),
+                      if (item.verdict != null)
+                        VerdictBadge(verdict: item.verdict!),
                     ],
                   ),
                 ),
@@ -450,14 +493,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     color: SmartFoodTheme.secondaryTeal.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.lightbulb_outline_rounded, color: SmartFoodTheme.primaryEmerald, size: 20),
+                  child: const Icon(Icons.lightbulb_outline_rounded,
+                      color: SmartFoodTheme.primaryEmerald, size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Daily Food Literacy Tip', style: TextStyle(fontWeight: FontWeight.w700)),
+                      const Text('Daily Food Literacy Tip',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Text(tip, style: Theme.of(context).textTheme.bodySmall),
                     ],
@@ -477,7 +522,8 @@ class _ScannerActionChip extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _ScannerActionChip({required this.icon, required this.label, required this.onTap});
+  const _ScannerActionChip(
+      {required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +540,11 @@ class _ScannerActionChip extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: Colors.white),
               const SizedBox(width: 6),
-              Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5)),
+              Text(label,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5)),
             ],
           ),
         ),
@@ -508,7 +558,8 @@ class _StatTile extends StatelessWidget {
   final String value;
   final Color color;
 
-  const _StatTile({required this.label, required this.value, required this.color});
+  const _StatTile(
+      {required this.label, required this.value, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -517,9 +568,14 @@ class _StatTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Column(
           children: [
-            Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color)),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800, color: color)),
             const SizedBox(height: 2),
-            Text(label, style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(label,
+                style: Theme.of(context).textTheme.bodySmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
           ],
         ),
       ),
@@ -532,7 +588,8 @@ class _CompactAction extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _CompactAction({required this.icon, required this.label, required this.onTap});
+  const _CompactAction(
+      {required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

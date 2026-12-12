@@ -1,6 +1,7 @@
 """FastAPI endpoints for product intelligence: barcode lookup, search, fusion, corrections, comparison, alternatives."""
 
 import json
+import re
 from typing import Any
 import uuid
 
@@ -65,6 +66,41 @@ def _build_ocr_record(
         "nutrition_basis": parsed_nutrition["basis_detected"],
         "ingredients_text": ingredients_text or None,
         "nutrition": parsed_nutrition,
+    }
+
+
+def _extract_front_package_metadata(raw_text: str) -> dict[str, str | None]:
+    """Extract only explicit, provisional front-pack text; do not infer brand or variant."""
+    lines = [line.strip(" \t:|-") for line in raw_text.splitlines() if line.strip()]
+    ignored = ("ingredients", "nutrition", "energy", "sugar", "protein", "fat", "sodium")
+    title = next(
+        (
+            line[:120]
+            for line in lines
+            if 2 <= len(line) <= 120
+            and not any(term in line.casefold() for term in ignored)
+            and not line.casefold().startswith((
+                "brand", "flavour", "flavor", "variant", "batch", "mfd",
+                "manufactured", "expiry", "best before", "net weight",
+            ))
+            and not re.fullmatch(r"\d+(?:\.\d+)?\s*(?:kg|g|mg|ml|l)", line, re.IGNORECASE)
+        ),
+        None,
+    )
+    brand_match = re.search(r"(?im)^\s*brand\s*[:\-]\s*(.{2,80})$", raw_text)
+    flavour_match = re.search(r"(?im)^\s*flavou?r\s*[:\-]\s*(.{2,80})$", raw_text)
+    variant_match = re.search(r"(?im)^\s*variant\s*[:\-]\s*(.{2,80})$", raw_text)
+    quantity_match = re.search(
+        r"\b(\d+(?:\.\d+)?\s*(?:kg|g|mg|ml|l|litre|litres|liter|liters))\b",
+        raw_text,
+        re.IGNORECASE,
+    )
+    return {
+        "product_name": title,
+        "brand": brand_match.group(1).strip() if brand_match else None,
+        "flavour": flavour_match.group(1).strip() if flavour_match else None,
+        "variant": variant_match.group(1).strip() if variant_match else None,
+        "quantity_text": quantity_match.group(1).strip() if quantity_match else None,
     }
 
 
@@ -226,9 +262,12 @@ async def fuse_image_endpoint(
     file: UploadFile = File(...),
     barcode: str | None = Form(default=None),
     vision_consent: bool = Form(default=False),
+    image_mode: str = Form(default="back_label"),
     manual_overrides_json: str | None = Form(default=None),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    if image_mode not in {"back_label", "front_packaging"}:
+        raise HTTPException(status_code=400, detail="image_mode must be back_label or front_packaging.")
     settings = get_settings()
     raw_bytes = await read_limited_upload(file)
     detected_mime, _ = validate_uploaded_image(
@@ -253,9 +292,18 @@ async def fuse_image_endpoint(
             extra_warnings.append(f"Open Food Facts unavailable ({exc}); analyzing uploaded label image directly.")
 
     ocr_res = run_hybrid_ocr(raw_bytes)
+    front_metadata = (
+        _extract_front_package_metadata(ocr_res.text)
+        if image_mode == "front_packaging"
+        else None
+    )
     ocr_record = _build_ocr_record(
-        ingredients_text=ocr_res.text,
-        nutrition_text=ocr_res.text,
+        ingredients_text=ocr_res.text if image_mode == "back_label" else "",
+        nutrition_text=ocr_res.text if image_mode == "back_label" else "",
+        name=(front_metadata or {}).get("product_name"),
+        brand=(front_metadata or {}).get("brand"),
+        variant=(front_metadata or {}).get("variant"),
+        quantity_text=(front_metadata or {}).get("quantity_text"),
         confidence=ocr_res.mean_confidence,
         source_tag=f"ocr:{ocr_res.selected_engine}",
     )
@@ -268,12 +316,17 @@ async def fuse_image_endpoint(
     vision_record = None
     if vision_meta["used"] and vision_meta.get("extracted"):
         ext = vision_meta["extracted"]
+        if front_metadata is not None:
+            front_metadata = {
+                key: (ext.get(key) or front_metadata.get(key))
+                for key in ("product_name", "brand", "flavour", "variant", "quantity_text")
+            }
         vision_record = _build_ocr_record(
-            ingredients_text=ext.get("ingredients_text") or "",
-            nutrition_text=ext.get("nutrition_text") or "",
+            ingredients_text=(ext.get("ingredients_text") or "") if image_mode == "back_label" else "",
+            nutrition_text=(ext.get("nutrition_text") or "") if image_mode == "back_label" else "",
             name=ext.get("product_name"),
             brand=ext.get("brand"),
-            variant=ext.get("variant"),
+            variant=ext.get("variant") or ext.get("flavour"),
             quantity_text=ext.get("quantity_text"),
             confidence=0.85,
             source_tag="gemini_vision",
@@ -311,6 +364,32 @@ async def fuse_image_endpoint(
         "status": vision_meta["status"],
         "reason": vision_meta["reason"],
     }
+    if front_metadata is not None:
+        candidates: list[dict[str, Any]] = []
+        search_warning = None
+        if front_metadata.get("product_name") or front_metadata.get("brand"):
+            matches = search_products(
+                db=db,
+                query=front_metadata.get("product_name"),
+                brand=front_metadata.get("brand"),
+                page=1,
+                page_size=8,
+                include_live_off=True,
+            )
+            candidates = matches["products"]
+            search_warning = matches.get("warning")
+        fused["front_packaging"] = {
+            "metadata": front_metadata,
+            "metadata_status": "provisional_ocr",
+            "candidate_selection_required": True,
+            "candidates": candidates,
+            "warning": search_warning,
+            "next_step": (
+                "Select the exact verified catalog match."
+                if candidates
+                else "No reliable catalog match was found. Scan the barcode or upload the back label."
+            ),
+        }
     return fused
 
 

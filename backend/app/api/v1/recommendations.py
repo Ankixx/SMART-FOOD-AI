@@ -799,6 +799,8 @@ def assistant_endpoint(
         comparison_result=comparison_res,
         alternatives_result=alt_res,
         db=db,
+        conversation_history=[turn.model_dump() for turn in payload.conversation_history],
+        external_ai_consent=payload.external_ai_consent,
     )
 
 

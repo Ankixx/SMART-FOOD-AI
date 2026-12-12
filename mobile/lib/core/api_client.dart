@@ -46,10 +46,15 @@ class ApiClient {
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = AppConfig.effectiveApiBaseUrl.replaceAll(RegExp(r'/$'), '');
     final server = Uri.tryParse(base);
-    if (server == null || server.host.isEmpty || server.userInfo.isNotEmpty ||
-        server.hasQuery || server.hasFragment ||
-        !(server.scheme == 'https' || (!kReleaseMode && server.scheme == 'http'))) {
-      throw const ApiException(400, 'Configure a valid API server address. Release builds require HTTPS.');
+    if (server == null ||
+        server.host.isEmpty ||
+        server.userInfo.isNotEmpty ||
+        server.hasQuery ||
+        server.hasFragment ||
+        !(server.scheme == 'https' ||
+            (!kReleaseMode && server.scheme == 'http'))) {
+      throw const ApiException(400,
+          'Configure a valid API server address. Release builds require HTTPS.');
     }
     final normalized = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$base$normalized').replace(queryParameters: query);
@@ -142,10 +147,7 @@ class ApiClient {
     Map<String, String>? fields,
     bool authenticated = false,
   }) async {
-    final payload = await prepareUploadPayload(
-      filePath,
-      allowPdf: path.contains('/lab-report'),
-    );
+    final payload = await prepareUploadPayload(filePath);
     return _sendWithRetry(() async {
       final request = http.MultipartRequest('POST', _uri(path));
       final headers = await _headers(authenticated: authenticated);
@@ -162,13 +164,18 @@ class ApiClient {
           contentType: payload.mediaType,
         ),
       );
-      final streamed = await _http.send(request).timeout(const Duration(seconds: 30));
+      final streamed =
+          await _http.send(request).timeout(const Duration(seconds: 30));
       return http.Response.fromStream(streamed);
     }, authenticated: authenticated);
   }
 
-  static ({MediaType mediaType, String extension})? detectImageFormatFromBytes(Uint8List bytes) {
-    if (bytes.length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+  static ({MediaType mediaType, String extension})? detectImageFormatFromBytes(
+      Uint8List bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
       return (mediaType: MediaType('image', 'jpeg'), extension: '.jpg');
     }
     if (bytes.length >= 8 &&
@@ -196,28 +203,17 @@ class ApiClient {
     return null;
   }
 
-  static bool isPdfBytes(Uint8List bytes) {
-    return bytes.length >= 5 &&
-        bytes[0] == 0x25 && // %
-        bytes[1] == 0x50 && // P
-        bytes[2] == 0x44 && // D
-        bytes[3] == 0x46 && // F
-        bytes[4] == 0x2D; // -
-  }
-
   static String _sanitizedFilename(String filePath, String extension) {
     final sepIndex = filePath.lastIndexOf(RegExp(r'[/\\]'));
     final rawName = sepIndex >= 0 ? filePath.substring(sepIndex + 1) : filePath;
     final dotIndex = rawName.lastIndexOf('.');
-    final stem = (dotIndex > 0 ? rawName.substring(0, dotIndex) : rawName).replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final stem = (dotIndex > 0 ? rawName.substring(0, dotIndex) : rawName)
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final safeStem = stem.isEmpty ? 'upload' : stem;
     return '$safeStem$extension';
   }
 
-  Future<PreparedUploadPayload> prepareUploadPayload(
-    String filePath, {
-    bool allowPdf = false,
-  }) async {
+  Future<PreparedUploadPayload> prepareUploadPayload(String filePath) async {
     final file = File(filePath);
     if (!await file.exists()) {
       throw const ApiException(400, 'Selected image file could not be found.');
@@ -233,14 +229,6 @@ class ApiClient {
         bytes: rawBytes,
         mediaType: detected.mediaType,
         filename: _sanitizedFilename(filePath, detected.extension),
-      );
-    }
-
-    if (allowPdf && isPdfBytes(rawBytes)) {
-      return PreparedUploadPayload(
-        bytes: rawBytes,
-        mediaType: MediaType('application', 'pdf'),
-        filename: _sanitizedFilename(filePath, '.pdf'),
       );
     }
 
@@ -261,7 +249,8 @@ class ApiClient {
       image = frame.image;
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData == null) {
-        throw const ApiException(400, 'Could not convert selected image to PNG.');
+        throw const ApiException(
+            400, 'Could not convert selected image to PNG.');
       }
       return byteData.buffer.asUint8List();
     } on ApiException {
@@ -286,11 +275,15 @@ class ApiClient {
       Future<http.Response> execute() async {
         final headers = await _headers(authenticated: authenticated);
         headers['Accept'] = '*/*';
-        return _http.get(_uri(path, query), headers: headers).timeout(const Duration(seconds: 20));
+        return _http
+            .get(_uri(path, query), headers: headers)
+            .timeout(const Duration(seconds: 20));
       }
 
       var response = await execute();
-      if (response.statusCode == 401 && authenticated && onRefreshSession != null) {
+      if (response.statusCode == 401 &&
+          authenticated &&
+          onRefreshSession != null) {
         final refreshed = await onRefreshSession!();
         if (refreshed != null && refreshed.isNotEmpty) {
           response = await execute();
@@ -302,9 +295,11 @@ class ApiClient {
       _decodeResponse(response);
       throw ApiException(response.statusCode, 'Failed to download file.');
     } on TimeoutException {
-      throw const ApiException(408, 'Download timed out. Check backend connection.');
+      throw const ApiException(
+          408, 'Download timed out. Check backend connection.');
     } on SocketException {
-      throw const ApiException(503, 'Cannot reach SmartFood AI server. Check API URL and network.');
+      throw const ApiException(
+          503, 'Cannot reach SmartFood AI server. Check API URL and network.');
     }
   }
 
@@ -328,7 +323,9 @@ class ApiClient {
   }) async {
     try {
       var response = await execute();
-      if (response.statusCode == 401 && authenticated && onRefreshSession != null) {
+      if (response.statusCode == 401 &&
+          authenticated &&
+          onRefreshSession != null) {
         final refreshed = await onRefreshSession!();
         if (refreshed != null && refreshed.isNotEmpty) {
           response = await execute();
@@ -336,14 +333,18 @@ class ApiClient {
       }
       return _decodeResponse(response);
     } on TimeoutException {
-      throw const ApiException(408, 'Request timed out. Check backend connection.');
+      throw const ApiException(
+          408, 'Request timed out. Check backend connection.');
     } on SocketException {
-      throw const ApiException(503, 'Cannot reach SmartFood AI server. Check API URL and network.');
+      throw const ApiException(
+          503, 'Cannot reach SmartFood AI server. Check API URL and network.');
     }
   }
 
   Map<String, dynamic> _decodeResponse(http.Response response) {
-    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : <String, dynamic>{};
+    final decoded = response.body.isNotEmpty
+        ? jsonDecode(response.body)
+        : <String, dynamic>{};
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (decoded is Map<String, dynamic>) {
         return decoded;
@@ -356,7 +357,8 @@ class ApiClient {
       final detail = decoded['detail'];
       if (detail is String) {
         msg = detail;
-      } else if (detail is Map<String, dynamic> && detail['message'] is String) {
+      } else if (detail is Map<String, dynamic> &&
+          detail['message'] is String) {
         msg = detail['message'] as String;
       } else if (detail is List && detail.isNotEmpty) {
         msg = detail.first.toString();

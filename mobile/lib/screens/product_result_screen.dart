@@ -58,12 +58,17 @@ class _ProductResultScreenState extends State<ProductResultScreen> {
       );
       if (mounted) setState(() => _rec = updated);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _recalcError = e.message);
+      if (mounted) {
+        setState(() => _recalcError = e.message);
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _recalcError = 'Failed to recalculate recommendation.');
+      }
     } finally {
-      if (mounted) setState(() => _recalculating = false);
+      if (mounted) {
+        setState(() => _recalculating = false);
+      }
     }
   }
 

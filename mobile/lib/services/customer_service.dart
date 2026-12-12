@@ -16,10 +16,14 @@ class CustomerService {
   Future<List<PrivacyConsentModel>> getConsents() async {
     final resp = await api.getJson('/customer/consents', authenticated: true);
     final list = resp['data'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => PrivacyConsentModel.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => PrivacyConsentModel.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
-  Future<PrivacyConsentModel> updateConsent({required String consentType, required bool granted}) async {
+  Future<PrivacyConsentModel> updateConsent(
+      {required String consentType, required bool granted}) async {
     final resp = await api.putJson(
       '/customer/consents',
       {'consent_type': consentType, 'granted': granted},
@@ -29,7 +33,8 @@ class CustomerService {
   }
 
   Future<HealthProfileModel?> getHealthProfile() async {
-    final resp = await api.getJson('/customer/health-profile', authenticated: true);
+    final resp =
+        await api.getJson('/customer/health-profile', authenticated: true);
     if (resp.containsKey('data') && resp['data'] == null) {
       return null;
     }
@@ -68,9 +73,13 @@ class CustomerService {
   }
 
   Future<List<FamilyProfileModel>> getFamilyProfiles() async {
-    final resp = await api.getJson('/customer/family-profiles', authenticated: true);
+    final resp =
+        await api.getJson('/customer/family-profiles', authenticated: true);
     final list = resp['data'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => FamilyProfileModel.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => FamilyProfileModel.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
   Future<FamilyProfileModel> createFamilyProfile({
@@ -131,32 +140,43 @@ class CustomerService {
   // --- Scan History ---
 
   Future<List<ScanHistoryItem>> getHistory() async {
-    final resp = await api.getJson('/recommendations/history', authenticated: true);
+    final resp =
+        await api.getJson('/recommendations/history', authenticated: true);
     final list = resp['data'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => ScanHistoryItem.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => ScanHistoryItem.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
   Future<ScanHistoryDetail> getHistoryDetail(String scanId) async {
-    final resp = await api.getJson('/recommendations/history/$scanId', authenticated: true);
+    final resp = await api.getJson('/recommendations/history/$scanId',
+        authenticated: true);
     return ScanHistoryDetail.fromJson(resp);
   }
 
   Future<void> deleteScanHistory(String scanId) async {
-    await api.deleteJson('/recommendations/history/$scanId', authenticated: true);
+    await api.deleteJson('/recommendations/history/$scanId',
+        authenticated: true);
   }
 
   Future<ScanInsightsModel> getInsights() async {
-    final resp = await api.getJson('/recommendations/insights', authenticated: true);
+    final resp =
+        await api.getJson('/recommendations/insights', authenticated: true);
     return ScanInsightsModel.fromJson(resp);
   }
 
   // --- Notifications ---
 
-  Future<({List<NotificationItemModel> items, int unreadCount})> getNotifications() async {
+  Future<({List<NotificationItemModel> items, int unreadCount})>
+      getNotifications() async {
     final resp = await api.getJson('/notifications', authenticated: true);
     final raw = resp['items'] as List? ?? const [];
     return (
-      items: raw.whereType<Map>().map((e) => NotificationItemModel.fromJson(e.cast<String, dynamic>())).toList(),
+      items: raw
+          .whereType<Map>()
+          .map((e) => NotificationItemModel.fromJson(e.cast<String, dynamic>()))
+          .toList(),
       unreadCount: (resp['unread_count'] as num?)?.toInt() ?? 0,
     );
   }
@@ -201,7 +221,7 @@ class CustomerService {
     );
   }
 
-  // --- Wellness (Medicine, Lab Report, Medical Document) ---
+  // --- Medicine information ---
 
   Future<Map<String, dynamic>> scanMedicinePackaging(String filePath) async {
     return api.postMultipart(
@@ -212,35 +232,16 @@ class CustomerService {
     );
   }
 
-  Future<Map<String, dynamic>> analyzeLabReport({
-    required bool consentGranted,
-    String? filePath,
-    String? manualText,
+  Future<Map<String, dynamic>> searchMedicine(
+    String query, {
+    required bool externalLookupConsent,
   }) async {
-    if (filePath != null) {
-      return api.postMultipart(
-        '/wellness/lab-report',
-        fileField: 'file',
-        filePath: filePath,
-        fields: {
-          'consent_granted': consentGranted.toString(),
-          if (manualText != null && manualText.trim().isNotEmpty) 'manual_text': manualText.trim(),
-        },
-        authenticated: true,
-      );
-    }
-    throw const ApiException(400, 'Please select a lab report image to analyze.');
-  }
-
-  Future<Map<String, dynamic>> extractMedicalDocument({
-    required bool consentGranted,
-    required String filePath,
-  }) async {
-    return api.postMultipart(
-      '/wellness/medical-document',
-      fileField: 'file',
-      filePath: filePath,
-      fields: {'consent_granted': consentGranted.toString()},
+    return api.getJson(
+      '/wellness/medicine-search',
+      query: {
+        'q': query,
+        'external_lookup_consent': externalLookupConsent.toString(),
+      },
       authenticated: true,
     );
   }
@@ -248,21 +249,30 @@ class CustomerService {
   // --- Saved Products ---
 
   Future<List<SavedProductItem>> getSavedProducts() async {
-    final resp = await api.getJson('/saved-products', query: {'limit': '50', 'offset': '0'}, authenticated: true);
+    final resp = await api.getJson('/saved-products',
+        query: {'limit': '50', 'offset': '0'}, authenticated: true);
     final list = resp['items'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => SavedProductItem.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => SavedProductItem.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
-  Future<SavedProductItem> saveProduct({required String productId, String? notes}) async {
+  Future<SavedProductItem> saveProduct(
+      {required String productId, String? notes}) async {
     final resp = await api.postJson(
       '/saved-products',
-      {'product_id': productId, if (notes != null && notes.isNotEmpty) 'notes': notes},
+      {
+        'product_id': productId,
+        if (notes != null && notes.isNotEmpty) 'notes': notes
+      },
       authenticated: true,
     );
     return SavedProductItem.fromJson(resp);
   }
 
-  Future<SavedProductItem> updateSavedProductNotes({required String savedId, String? notes}) async {
+  Future<SavedProductItem> updateSavedProductNotes(
+      {required String savedId, String? notes}) async {
     final resp = await api.patchJson(
       '/saved-products/$savedId',
       {'notes': notes},
@@ -278,18 +288,24 @@ class CustomerService {
   // --- Grocery Lists ---
 
   Future<List<GroceryListModel>> getGroceryLists() async {
-    final resp = await api.getJson('/grocery/lists', query: {'limit': '50', 'offset': '0'}, authenticated: true);
+    final resp = await api.getJson('/grocery/lists',
+        query: {'limit': '50', 'offset': '0'}, authenticated: true);
     final list = resp['items'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => GroceryListModel.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => GroceryListModel.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
   Future<GroceryListModel> createGroceryList(String name) async {
-    final resp = await api.postJson('/grocery/lists', {'name': name}, authenticated: true);
+    final resp = await api.postJson('/grocery/lists', {'name': name},
+        authenticated: true);
     return GroceryListModel.fromJson(resp);
   }
 
   Future<GroceryListModel> getGroceryListDetail(String listId) async {
-    final resp = await api.getJson('/grocery/lists/$listId', authenticated: true);
+    final resp =
+        await api.getJson('/grocery/lists/$listId', authenticated: true);
     return GroceryListModel.fromJson(resp);
   }
 
@@ -309,10 +325,13 @@ class CustomerService {
       '/grocery/lists/$listId/items',
       {
         if (productId != null) 'product_id': productId,
-        if (customName != null && customName.trim().isNotEmpty) 'custom_name': customName.trim(),
-        if (quantity != null && quantity.trim().isNotEmpty) 'quantity': quantity.trim(),
+        if (customName != null && customName.trim().isNotEmpty)
+          'custom_name': customName.trim(),
+        if (quantity != null && quantity.trim().isNotEmpty)
+          'quantity': quantity.trim(),
         'quantity_count': quantityCount,
-        if (unitPrice != null && unitPrice.trim().isNotEmpty) 'unit_price': unitPrice.trim(),
+        if (unitPrice != null && unitPrice.trim().isNotEmpty)
+          'unit_price': unitPrice.trim(),
         'currency': 'INR',
       },
       authenticated: true,
@@ -339,12 +358,16 @@ class CustomerService {
     }
     if (isChecked != null) body['is_checked'] = isChecked;
 
-    final resp = await api.patchJson('/grocery/lists/$listId/items/$itemId', body, authenticated: true);
+    final resp = await api.patchJson(
+        '/grocery/lists/$listId/items/$itemId', body,
+        authenticated: true);
     return GroceryItemModel.fromJson(resp);
   }
 
-  Future<void> deleteGroceryItem({required String listId, required String itemId}) async {
-    await api.deleteJson('/grocery/lists/$listId/items/$itemId', authenticated: true);
+  Future<void> deleteGroceryItem(
+      {required String listId, required String itemId}) async {
+    await api.deleteJson('/grocery/lists/$listId/items/$itemId',
+        authenticated: true);
   }
 
   // --- PDF Analysis Reports ---
@@ -360,7 +383,8 @@ class CustomerService {
       '/reports',
       {
         if (scanId != null) 'scan_id': scanId,
-        if (productName != null && productName.isNotEmpty) 'product_name': productName,
+        if (productName != null && productName.isNotEmpty)
+          'product_name': productName,
         'language': language,
         'include_health_profile': includeHealthProfile,
         if (analysisPayload != null) 'analysis_payload': analysisPayload,
@@ -371,13 +395,19 @@ class CustomerService {
   }
 
   Future<List<SavedReportItem>> getReports() async {
-    final resp = await api.getJson('/reports', query: {'limit': '50', 'offset': '0'}, authenticated: true);
+    final resp = await api.getJson('/reports',
+        query: {'limit': '50', 'offset': '0'}, authenticated: true);
     final list = resp['items'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => SavedReportItem.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => SavedReportItem.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
-  Future<File> downloadReportPdf({required String reportId, required String reportCode}) async {
-    final Uint8List bytes = await api.getBytes('/reports/$reportId/pdf', authenticated: true);
+  Future<File> downloadReportPdf(
+      {required String reportId, required String reportCode}) async {
+    final Uint8List bytes =
+        await api.getBytes('/reports/$reportId/pdf', authenticated: true);
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$reportCode.pdf');
     await file.writeAsBytes(bytes, flush: true);
@@ -391,9 +421,13 @@ class CustomerService {
   // --- Complaints ---
 
   Future<List<ComplaintItem>> getComplaints() async {
-    final resp = await api.getJson('/complaints', query: {'limit': '50', 'offset': '0'}, authenticated: true);
+    final resp = await api.getJson('/complaints',
+        query: {'limit': '50', 'offset': '0'}, authenticated: true);
     final list = resp['items'] as List? ?? const [];
-    return list.whereType<Map>().map((e) => ComplaintItem.fromJson(e.cast<String, dynamic>())).toList();
+    return list
+        .whereType<Map>()
+        .map((e) => ComplaintItem.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
   Future<ComplaintItem> createComplaint({
@@ -411,7 +445,8 @@ class CustomerService {
       {
         if (productId != null) 'product_id': productId,
         if (scanId != null) 'scan_id': scanId,
-        if (productName != null && productName.isNotEmpty) 'product_name': productName,
+        if (productName != null && productName.isNotEmpty)
+          'product_name': productName,
         if (brand != null && brand.isNotEmpty) 'brand': brand,
         if (barcode != null && barcode.isNotEmpty) 'barcode': barcode,
         'category': category,
@@ -423,7 +458,8 @@ class CustomerService {
     return ComplaintItem.fromJson(resp);
   }
 
-  Future<ComplaintItem> uploadComplaintEvidence({required String complaintId, required String filePath}) async {
+  Future<ComplaintItem> uploadComplaintEvidence(
+      {required String complaintId, required String filePath}) async {
     final resp = await api.postMultipart(
       '/complaints/$complaintId/evidence',
       fileField: 'file',

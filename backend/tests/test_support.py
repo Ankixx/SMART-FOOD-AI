@@ -1,9 +1,14 @@
+from datetime import datetime, timezone
+from io import BytesIO
+
+from pypdf import PdfReader
 from test_admin import _bearer, _create_admin, _login
 from test_saved_products import _register_and_headers
 from test_image_upload_validation import _make_image_bytes
 from app.api.v1.admin import clear_admin_rate_limits
 from app.api.v1.auth import clear_auth_rate_limits
-from app.db.models import Scan, User
+from app.db.models import PrivacyConsent, Scan, User
+from app.services.report_pdf import generate_analysis_report_pdf
 from sqlalchemy import select
 
 BASE = "/api/v1"
@@ -111,6 +116,112 @@ def test_report_preview_pdf_and_permissions(client, db_session):
     assert client.get(ADMIN+"/reports",headers=reviewer).json()["total"] == 0
     _, manager = staff(client,db_session,"product_manager","product@example.com")
     assert client.get(ADMIN+"/complaints",headers=manager).status_code == 403
+
+
+def test_family_report_sections_require_family_consent(client, db_session):
+    owner = customer(client, 3)
+    user = db_session.scalar(select(User).where(User.email == "user3@example.com"))
+    payload = {
+        "product_name": "Oats",
+        "analysis_payload": {
+            "family_analysis": {
+                "overall_verdict": "AVOID BUYING",
+                "overall_summary": "A family member has a peanut allergy.",
+                "profile_count": 2,
+                "profiles": [
+                    {
+                        "profile_label": "Private Child (Child)",
+                        "verdict": "AVOID BUYING",
+                        "allergy_concerns": [
+                            {"severity": "critical", "allergen": "peanuts", "reason": "Contains peanuts"}
+                        ],
+                    }
+                ],
+            }
+        },
+    }
+
+    without_consent = client.post(BASE + "/reports", headers=owner, json=payload)
+    assert without_consent.status_code == 201
+    assert "family_analysis" not in without_consent.json()["report_payload"]
+
+    db_session.add(
+        PrivacyConsent(
+            user_id=user.id,
+            consent_type="family_profiles",
+            granted=True,
+        )
+    )
+    db_session.commit()
+    with_consent = client.post(BASE + "/reports", headers=owner, json=payload)
+    assert with_consent.status_code == 201
+    family = with_consent.json()["report_payload"]["family_analysis"]
+    assert family["profiles"][0]["profile_label"] == "Private Child (Child)"
+    assert family["profiles"][0]["allergy_concerns"][0]["reason"] == "Contains peanuts"
+
+
+def test_analysis_pdf_renders_comparison_chart_family_and_alternatives():
+    pdf = generate_analysis_report_pdf(
+        {
+            "product_name": "Oat Snack",
+            "data_source": "Local catalog",
+            "ingredients_text": "Whole oats",
+            "nutrients": [{"name": "Energy", "value": 410, "unit": "kcal", "status": "verified"}],
+            "explicit_allergens": ["peanuts"],
+            "additives": [{"code": "INS 322", "name": "Lecithins", "purpose": "Emulsifier"}],
+            "ml_predictions": {"nova_class": 3, "nutrition_grade": "B"},
+            "recommendation": {"verdict": "VERIFY BEFORE BUYING", "explanation": "Review the label."},
+            "family_analysis": {
+                "overall_verdict": "AVOID BUYING",
+                "overall_summary": "An allergy warning applies to one family member.",
+                "profiles": [
+                    {
+                        "profile_label": "Private Child (Child)",
+                        "verdict": "AVOID BUYING",
+                        "allergy_concerns": [
+                            {"severity": "critical", "reason": "Contains peanuts"}
+                        ],
+                    }
+                ],
+            },
+            "comparison": {
+                "ranking_status": "comparable",
+                "conclusion": "Oat Snack has less sugar.",
+                "products": [
+                    {
+                        "name": "Oat Snack",
+                        "nutrition_basis": "per_100g",
+                        "completeness_ratio": 0.9,
+                        "metrics": {"energy_kcal": 410, "total_sugars_g": 8},
+                        "metric_units": {"energy_kcal": "kcal", "total_sugars_g": "g"},
+                    },
+                    {
+                        "name": "Sweet Snack",
+                        "nutrition_basis": "per_100g",
+                        "completeness_ratio": 0.9,
+                        "metrics": {"energy_kcal": 450, "total_sugars_g": 18},
+                        "metric_units": {"energy_kcal": "kcal", "total_sugars_g": "g"},
+                    },
+                ],
+            },
+            "healthier_alternatives": [
+                {"name": "Wholegrain Snack", "reasons": ["Lower total sugars"], "source": "Local catalog"}
+            ],
+            "information_sources": ["Local catalog"],
+            "data_limitations": ["Label values may be provisional."],
+        },
+        report_code="SF-TEST",
+        created_at=datetime.now(timezone.utc),
+    )
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+
+    assert pdf.startswith(b"%PDF")
+    assert "Nutrient Charts" in text
+    assert "Side-by-Side Product Comparison" in text
+    assert "Private Child (Child)" in text
+    assert "Allergy warning: Contains peanuts" in text
+    assert "Wholegrain Snack" in text
+    assert "Label values may be provisional." in text
 
 
 def test_linked_scan_report_and_rejection(client, db_session):

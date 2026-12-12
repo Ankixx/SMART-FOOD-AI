@@ -52,6 +52,17 @@ def _has_health_consent(db: Session, user_id: uuid.UUID) -> bool:
     return consent is not None
 
 
+def _has_family_consent(db: Session, user_id: uuid.UUID) -> bool:
+    consent = db.scalar(
+        select(PrivacyConsent).where(
+            PrivacyConsent.user_id == user_id,
+            PrivacyConsent.consent_type == "family_profiles",
+            PrivacyConsent.granted.is_(True),
+        )
+    )
+    return consent is not None
+
+
 def _normalize_nutrients_from_dict(raw_nutrients: Any) -> list[dict[str, Any]]:
     if isinstance(raw_nutrients, list):
         return raw_nutrients
@@ -80,7 +91,12 @@ def _normalize_nutrients_from_dict(raw_nutrients: Any) -> list[dict[str, Any]]:
     return items
 
 
-def _optional_report_sections(raw: dict[str, Any], *, include_health: bool) -> dict[str, Any]:
+def _optional_report_sections(
+    raw: dict[str, Any],
+    *,
+    include_health: bool,
+    include_family: bool,
+) -> dict[str, Any]:
     sections: dict[str, Any] = {}
     product_info = {
         key: raw.get(key)
@@ -154,8 +170,15 @@ def _optional_report_sections(raw: dict[str, Any], *, include_health: bool) -> d
                     safe_comparison[key] = comparison[key]
         sections["comparison"] = safe_comparison
 
-    if include_health:
+    if include_family:
         family_analysis = raw.get("family_analysis")
+        if not isinstance(family_analysis, dict):
+            recommendation = raw.get("recommendation")
+            family_analysis = (
+                recommendation.get("family_analysis")
+                if isinstance(recommendation, dict)
+                else None
+            )
         if isinstance(family_analysis, dict):
             safe_profiles: list[dict[str, Any]] = []
             for profile in family_analysis.get("profiles") or []:
@@ -191,6 +214,7 @@ def _optional_report_sections(raw: dict[str, Any], *, include_health: bool) -> d
                 if family_analysis.get(key) is not None
             }
             sections["family_analysis"]["profiles"] = safe_profiles
+    if include_health or include_family:
         alternatives = raw.get("healthier_alternatives") or raw.get("alternatives")
         if isinstance(alternatives, dict):
             alternatives = alternatives.get("alternatives") or []
@@ -287,6 +311,7 @@ def create_report(
     db: Session = Depends(get_db),
 ) -> SavedReportOut:
     include_health = bool(payload.include_health_profile and _has_health_consent(db, current_user.id))
+    include_family = _has_family_consent(db, current_user.id)
 
     if payload.scan_id is not None:
         scan = db.scalar(
@@ -304,7 +329,11 @@ def create_report(
             include_health=include_health,
         )
         report_payload.update(
-            _optional_report_sections(payload.analysis_payload or {}, include_health=include_health)
+            _optional_report_sections(
+                payload.analysis_payload or {},
+                include_health=include_health,
+                include_family=include_family,
+            )
         )
     else:
         raw = payload.analysis_payload or {}
@@ -317,6 +346,9 @@ def create_report(
         rec = dict(raw.get("recommendation") or {})
         if not include_health:
             rec.pop("personalized_reasons", None)
+            rec.pop("personalized_explanation", None)
+        if not include_family:
+            rec.pop("family_analysis", None)
         report_payload = {
             "product_name": product_name,
             "language": payload.language,
@@ -337,13 +369,17 @@ def create_report(
                 "grade_confidence": raw.get("grade_confidence"),
             },
             "recommendation": rec,
-            "family_analysis": raw.get("family_analysis") or rec.get("family_analysis") or {},
-            "comparison": raw.get("comparison") or {},
-            "healthier_alternatives": raw.get("healthier_alternatives") or raw.get("alternatives") or [],
+            "comparison": {},
             "information_sources": raw.get("information_sources") or [raw.get("data_source") or "analysis_payload"],
             "data_limitations": raw.get("data_limitations") or [],
         }
-        report_payload.update(_optional_report_sections(raw, include_health=include_health))
+        report_payload.update(
+            _optional_report_sections(
+                raw,
+                include_health=include_health,
+                include_family=include_family,
+            )
+        )
 
     if include_health:
         hp = db.scalar(select(HealthProfile).where(HealthProfile.user_id == current_user.id))

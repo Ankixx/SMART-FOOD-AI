@@ -9,12 +9,14 @@ class _ChatMessage {
   final String text;
   final String? verdict;
   final List<String> citations;
+  final String? providerStatus;
 
   const _ChatMessage({
     required this.isUser,
     required this.text,
     this.verdict,
     this.citations = const [],
+    this.providerStatus,
   });
 }
 
@@ -51,6 +53,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _inputCtrl = TextEditingController();
   final List<_ChatMessage> _messages = [];
   bool _loading = false;
+  bool _externalAiConsent = false;
   String? _lastFailedQuestion;
   String? _error;
 
@@ -63,6 +66,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Future<void> _sendQuestion(String rawQuestion) async {
     final q = rawQuestion.trim();
     if (q.isEmpty || _loading) return;
+    final history = _messages
+        .take(12)
+        .map((message) => {
+              'role': message.isUser ? 'user' : 'assistant',
+              'content': message.text,
+            })
+        .toList();
 
     setState(() {
       _messages.add(_ChatMessage(isUser: true, text: q));
@@ -73,7 +83,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     });
 
     try {
-      final res = await widget.appState.api.postJson('/recommendations/assistant', {
+      final res =
+          await widget.appState.api.postJson('/recommendations/assistant', {
         'question': q,
         if (widget.product != null) 'product_payload': widget.product,
         if (widget.appState.activeScreeningProfileMap != null)
@@ -81,6 +92,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         if (widget.comparisonProducts.length >= 2)
           'comparison_inline_products': widget.comparisonProducts,
         'include_alternatives': widget.product != null,
+        'conversation_history': history,
+        'external_ai_consent': _externalAiConsent,
       });
 
       if (!mounted) return;
@@ -91,6 +104,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             text: (res['answer'] as String?) ?? 'No response returned.',
             verdict: res['verdict'] as String?,
             citations: List<String>.from(res['citations'] ?? const []),
+            providerStatus:
+                res['provider_status'] as String? ?? 'local_fallback',
           ),
         );
       });
@@ -113,10 +128,25 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
+  String _providerLabel(String? status) {
+    switch (status) {
+      case 'conversational':
+        return 'Gemini · grounded with selected data';
+      case 'unavailable_fallback':
+      case 'empty_response_fallback':
+        return 'Gemini unavailable · local answer used';
+      case 'safety_fallback':
+        return 'Safety-focused local answer';
+      default:
+        return 'Local grounded response';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = widget.appState.l10n;
-    final prodName = (widget.product?['name'] as String?) ?? (widget.product?['product_name'] as String?);
+    final prodName = (widget.product?['name'] as String?) ??
+        (widget.product?['product_name'] as String?);
 
     return Scaffold(
       appBar: AppBar(
@@ -172,6 +202,19 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               },
             ),
           ),
+          CheckboxListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            value: _externalAiConsent,
+            onChanged: _loading
+                ? null
+                : (value) =>
+                    setState(() => _externalAiConsent = value ?? false),
+            title: const Text('Allow optional Gemini Copilot'),
+            subtitle: const Text(
+              'If enabled on the server, this sends your question, conversation and selected product/profile context. Otherwise local answers are used.',
+            ),
+          ),
           const Divider(height: 12),
 
           // Conversation List
@@ -180,7 +223,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 ? const EmptyStateView(
                     icon: Icons.smart_toy_outlined,
                     title: 'Grounded AI Food Assistant',
-                    subtitle: 'Ask about ingredients, INS/E additives, allergens, NOVA class, missing info, or purchase verdicts. Answers strictly use real label data.',
+                    subtitle:
+                        'Ask about ingredients, INS/E additives, allergens, NOVA class, missing info, or purchase verdicts. Answers strictly use real label data.',
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
@@ -188,7 +232,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     itemBuilder: (ctx, idx) {
                       final msg = _messages[idx];
                       return Align(
-                        alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
+                        alignment: msg.isUser
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(12),
@@ -196,7 +242,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           decoration: BoxDecoration(
                             color: msg.isUser
                                 ? Theme.of(context).colorScheme.primaryContainer
-                                : Theme.of(context).colorScheme.surfaceContainerHighest,
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Column(
@@ -207,6 +255,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                 const SizedBox(height: 6),
                               ],
                               Text(msg.text),
+                              if (!msg.isUser &&
+                                  msg.providerStatus != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  _providerLabel(msg.providerStatus),
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                              ],
                               if (!msg.isUser && msg.citations.isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 Text(
@@ -228,7 +284,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Row(
                 children: [
-                  Expanded(child: Text(_error!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12))),
+                  Expanded(
+                      child: Text(_error!,
+                          style: const TextStyle(
+                              color: Color(0xFFDC2626), fontSize: 12))),
                   if (_lastFailedQuestion != null)
                     TextButton(
                       onPressed: () => _sendQuestion(_lastFailedQuestion!),
@@ -256,7 +315,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
-                    onPressed: _loading ? null : () => _sendQuestion(_inputCtrl.text),
+                    onPressed:
+                        _loading ? null : () => _sendQuestion(_inputCtrl.text),
                     icon: const Icon(Icons.send_rounded),
                   ),
                 ],

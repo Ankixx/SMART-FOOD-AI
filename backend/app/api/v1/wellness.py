@@ -1,12 +1,10 @@
-"""Medicine packaging, lab report, and medical document text extraction endpoints (strictly non-diagnostic)."""
+"""Medicine packaging extraction and limited medicine-name lookup."""
 
-from io import BytesIO
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from pypdf import PdfReader
-from pypdf.errors import PyPdfError
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
@@ -18,18 +16,6 @@ from app.ocr.engine import run_hybrid_ocr
 from app.ocr.label_metadata import extract_label_metadata
 
 router = APIRouter(prefix="/wellness", tags=["wellness-information"])
-
-_LAB_MARKERS: list[tuple[str, list[str]]] = [
-    ("Hemoglobin", [r"ha?emoglobin", r"\bhb\b"]),
-    ("Blood Glucose", [r"(?:fasting\s+)?blood\s+(?:glucose|sugar)", r"\bfbs\b", r"glucose"]),
-    ("HbA1c", [r"hba1c", r"glycated\s+ha?emoglobin"]),
-    ("Total Cholesterol", [r"total\s+cholesterol", r"cholesterol"]),
-    ("Triglycerides", [r"triglycerides?"]),
-    ("Vitamin D", [r"vitamin\s*d(?:\s*25[-\s]*oh)?"]),
-    ("Vitamin B12", [r"vitamin\s*b[-\s]*12"]),
-    ("Creatinine", [r"serum\s+creatinine", r"creatinine"]),
-]
-
 
 def _validate_image_upload(raw_bytes: bytes, content_type: str | None) -> None:
     settings = get_settings()
@@ -70,51 +56,6 @@ def _extract_medicine_fields(raw_text: str) -> dict[str, Any]:
     }
 
 
-def _extract_lab_markers(raw_text: str) -> dict[str, Any]:
-    results: list[dict[str, Any]] = []
-    for name, patterns in _LAB_MARKERS:
-        for pat in patterns:
-            m = re.search(
-                rf"(?:{pat})[^\n\d]{{0,24}}(\d+(?:\.\d+)?)\s*(g/dL|mg/dL|ng/mL|pg/mL|%|mmol/L)?([^\n]{{0,50}})",
-                raw_text,
-                re.IGNORECASE,
-            )
-            if m:
-                val = float(m.group(1))
-                unit = m.group(2)
-                tail = m.group(3) or ""
-                ref_match = re.search(r"(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)", tail)
-                ref_low = float(ref_match.group(1)) if ref_match else None
-                ref_high = float(ref_match.group(2)) if ref_match else None
-                status_flag = "reference_unavailable"
-                if ref_low is not None and ref_high is not None:
-                    if val < ref_low:
-                        status_flag = "below_printed_range"
-                    elif val > ref_high:
-                        status_flag = "above_printed_range"
-                    else:
-                        status_flag = "within_printed_range"
-                results.append(
-                    {
-                        "test_name": name,
-                        "value": val,
-                        "unit": unit,
-                        "reference_range": f"{ref_low} - {ref_high}" if ref_low is not None else None,
-                        "status": status_flag,
-                    }
-                )
-                break
-
-    lab_match = re.search(r"\b(?:lab(?:oratory)?|diagnostic|diagnostics|pathology)\b[^\n]{0,60}", raw_text, re.IGNORECASE)
-    date_match = re.search(r"\b(?:report\s+date|date)\b\s*[:\-]?\s*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})", raw_text, re.IGNORECASE)
-
-    return {
-        "laboratory_name": lab_match.group(0).strip() if lab_match else None,
-        "report_date": date_match.group(1).strip() if date_match else None,
-        "markers": results,
-    }
-
-
 @router.post("/medicine-scan", summary="Extract medicine packaging text via OCR (educational only, non-diagnostic)")
 async def scan_medicine_packaging(
     file: UploadFile = File(...),
@@ -138,84 +79,62 @@ async def scan_medicine_packaging(
     }
 
 
-@router.post("/lab-report", summary="Extract lab report values & printed reference ranges (requires explicit consent)")
-async def analyze_lab_report(
-    consent_granted: bool = Form(default=False),
-    manual_text: str | None = Form(default=None),
-    file: UploadFile | None = File(default=None),
+@router.get("/medicine-search", summary="Search medicine names in NLM RxNorm with explicit external-query consent")
+def search_medicine_name(
+    q: str = Query(..., min_length=2, max_length=120),
+    external_lookup_consent: bool = Query(default=False),
     _current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    if not consent_granted:
+    if not external_lookup_consent:
+        return {
+            "status": "consent_required",
+            "matches": [],
+            "message": "Your medicine name was not sent to an external source. Consent is required to search NLM RxNorm.",
+        }
+
+    source_url = "https://rxnav.nlm.nih.gov/REST/drugs.json"
+    try:
+        response = httpx.get(source_url, params={"name": q.strip()}, timeout=8.0)
+        response.raise_for_status()
+        payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Explicit user consent is required before processing sensitive lab report data.",
-        )
+            status_code=503,
+            detail="NLM RxNorm medicine-name lookup is temporarily unavailable.",
+        ) from exc
 
-    raw_text = (manual_text or "").strip()
-    ocr_engine = "manual_text"
-    ocr_conf: float | None = None
-
-    if file is not None:
-        raw_bytes = await read_limited_upload(file)
-        if (file.content_type or "").split(";")[0].strip().lower() == "application/pdf":
-            if not raw_bytes.startswith(b"%PDF-"):
-                raise HTTPException(400, "Invalid PDF signature.")
-            try:
-                reader = PdfReader(BytesIO(raw_bytes), strict=True)
-                if reader.is_encrypted or len(reader.pages) > 30:
-                    raise HTTPException(400, "Provide an unencrypted PDF with at most 30 pages.")
-                raw_text = "\n".join(page.extract_text() or "" for page in reader.pages).strip()
-            except (PyPdfError, ValueError, OSError) as exc:
-                raise HTTPException(400, "Unreadable PDF document.") from exc
-            if not raw_text:
-                raise HTTPException(400, "No printed text could be extracted. Upload a report image instead.")
-            ocr_engine = "pdf_text_extract"
-        else:
-            _validate_image_upload(raw_bytes, file.content_type)
-            ocr = run_hybrid_ocr(raw_bytes)
-            raw_text = ocr.text
-            ocr_engine = ocr.selected_engine
-            ocr_conf = ocr.mean_confidence
-
-    if not raw_text:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide a lab report image, PDF, or text.")
-
-    parsed = _extract_lab_markers(raw_text)
+    matches: list[dict[str, str]] = []
+    groups = ((payload.get("drugGroup") or {}).get("conceptGroup") or [])
+    for group in groups:
+        for item in group.get("conceptProperties") or []:
+            if item.get("name") and item.get("rxcui"):
+                matches.append({
+                    "name": item["name"],
+                    "rxcui": item["rxcui"],
+                    "term_type": item.get("tty") or "unavailable",
+                })
+            if len(matches) >= 10:
+                break
+        if len(matches) >= 10:
+            break
     return {
-        "source_type": "ocr_provisional" if ocr_conf is not None else ocr_engine,
-        "ocr_engine": ocr_engine,
-        "ocr_confidence": ocr_conf,
-        "raw_text": raw_text,
-        "extracted": parsed,
-        "disclaimer": (
-            "Informational extraction comparing values only against reference ranges printed on the report. "
-            "Not a medical diagnosis. Consult a qualified physician to interpret laboratory results."
+        "status": "matches_found" if matches else "no_match",
+        "matches": matches,
+        "source": "NLM RxNorm",
+        "source_url": source_url,
+        "limitations": (
+            "RxNorm supports medicine-name terminology only; it does not confirm an Indian product's identity, "
+            "registration, strength, approved uses, interactions, or safety. Product-specific medical details "
+            "remain unavailable unless verified from a suitable Indian-authoritative source."
         ),
-    }
-
-
-@router.post("/medical-document", summary="Extract written radiology/medical report text (diagnostic imaging unavailable)")
-async def extract_medical_document(
-    consent_granted: bool = Form(default=False),
-    file: UploadFile = File(...),
-    _current_user: User = Depends(get_current_user),
-) -> dict[str, Any]:
-    if not consent_granted:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Explicit user consent is required before processing medical documents.",
-        )
-
-    raw_bytes = await read_limited_upload(file)
-    _validate_image_upload(raw_bytes, file.content_type)
-    ocr = run_hybrid_ocr(raw_bytes)
-    return {
-        "diagnostic_imaging_supported": False,
-        "ocr_engine": ocr.selected_engine,
-        "ocr_confidence": ocr.mean_confidence,
-        "extracted_text": ocr.text,
-        "notice": (
-            "Diagnostic medical-image analysis (X-ray, MRI, CT) is NOT supported without a separately validated "
-            "clinical imaging model. Only written text extraction is provided here."
-        ),
+        "medical_information": {
+            "approved_uses": None,
+            "contraindications": None,
+            "side_effects": None,
+            "interactions": None,
+            "pregnancy_and_age_precautions": None,
+            "expiry_and_storage": None,
+            "status": "unavailable",
+        },
+        "disclaimer": "Do not use a terminology match to identify or assess a medicine. Confirm the exact product and strength with a pharmacist or doctor.",
     }

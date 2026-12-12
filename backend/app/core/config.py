@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     tesseract_cmd: str = ""
     gemini_api_key: str = ""
     enable_gemini_vision: bool = False
+    enable_gemini_assistant: bool = False
 
     upload_dir: str = "./uploads"
     ml_models_dir: str = "./ml_artifacts"
@@ -71,6 +72,10 @@ class Settings(BaseSettings):
     @property
     def is_gemini_configured(self) -> bool:
         return bool(self.enable_gemini_vision and self.gemini_api_key.strip())
+
+    @property
+    def is_gemini_assistant_configured(self) -> bool:
+        return bool(self.enable_gemini_assistant and self.gemini_api_key.strip())
 
 
 @lru_cache

@@ -33,7 +33,8 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
     if (!widget.appState.isAuthenticated) {
       setState(() {
         _loading = false;
-        _error = 'Sign in to evaluate this product for your saved family profiles.';
+        _error =
+            'Sign in to evaluate this product for your saved family profiles.';
       });
       return;
     }
@@ -60,8 +61,12 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
           'to evaluate this product for each person? You can revoke this consent in profile settings.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Agree and analyze')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Not now')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Agree and analyze')),
         ],
       ),
     );
@@ -101,7 +106,8 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Family suitability unavailable', style: theme.textTheme.titleMedium),
+            Text('Family suitability unavailable',
+                style: theme.textTheme.titleMedium),
             const SizedBox(height: 6),
             Text(_error!),
             TextButton.icon(
@@ -125,18 +131,24 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
         .whereType<Map>()
         .map((item) => item.cast<String, dynamic>())
         .toList();
-    final warnings = List<String>.from(result['allergy_warning_profiles'] ?? const []);
+    final warnings =
+        List<String>.from(result['allergy_warning_profiles'] ?? const []);
 
     return SmartFoodCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Family suitability', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text('Family suitability',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          VerdictBadge(verdict: (result['overall_verdict'] as String?) ?? 'VERIFY BEFORE BUYING'),
+          VerdictBadge(
+              verdict: (result['overall_verdict'] as String?) ??
+                  'VERIFY BEFORE BUYING'),
           const SizedBox(height: 6),
           Text(
-            (result['overall_summary'] as String?) ?? 'Family analysis is unavailable.',
+            (result['overall_summary'] as String?) ??
+                'Family analysis is unavailable.',
             style: TextStyle(
               color: warnings.isNotEmpty ? theme.colorScheme.error : null,
               fontWeight: warnings.isNotEmpty ? FontWeight.w600 : null,
@@ -158,15 +170,18 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
             const Divider(height: 20),
             for (final profile in profiles) ...[
               Semantics(
-                label: '${profile['profile_label'] ?? 'Family member'} verdict: ${profile['verdict'] ?? 'unavailable'}',
+                label:
+                    '${profile['profile_label'] ?? 'Family member'} verdict: ${profile['verdict'] ?? 'unavailable'}',
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      (profile['allergy_concerns'] as List? ?? const []).isNotEmpty
+                      (profile['allergy_concerns'] as List? ?? const [])
+                              .isNotEmpty
                           ? Icons.warning_amber_rounded
                           : Icons.person_outline,
-                      color: (profile['allergy_concerns'] as List? ?? const []).isNotEmpty
+                      color: (profile['allergy_concerns'] as List? ?? const [])
+                              .isNotEmpty
                           ? theme.colorScheme.error
                           : theme.colorScheme.primary,
                     ),
@@ -181,16 +196,21 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
                           ),
                           if (profile['simple_explanation'] != null)
                             Text(profile['simple_explanation'].toString()),
-                          for (final concern in (profile['allergy_concerns'] as List? ?? const []))
+                          for (final concern
+                              in (profile['allergy_concerns'] as List? ??
+                                  const []))
                             if (concern is Map && concern['reason'] != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   'Allergy warning: ${concern['reason']}',
-                                  style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                      color: theme.colorScheme.error,
+                                      fontWeight: FontWeight.w600),
                                 ),
                               ),
-                          for (final reason in List<String>.from(profile['main_reasons'] ?? const []))
+                          for (final reason in List<String>.from(
+                              profile['main_reasons'] ?? const []))
                             Text('• $reason'),
                         ],
                       ),
@@ -202,7 +222,8 @@ class _FamilySuitabilityCardState extends State<FamilySuitabilityCard> {
             ],
           ],
           Text(
-            (result['disclaimer'] as String?) ?? 'Each profile is evaluated independently.',
+            (result['disclaimer'] as String?) ??
+                'Each profile is evaluated independently.',
             style: theme.textTheme.bodySmall,
           ),
         ],

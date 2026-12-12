@@ -10,7 +10,8 @@ class ProfilesScreen extends StatefulWidget {
   final AppState appState;
   final bool embedded;
 
-  const ProfilesScreen({super.key, required this.appState, this.embedded = false});
+  const ProfilesScreen(
+      {super.key, required this.appState, this.embedded = false});
 
   @override
   State<ProfilesScreen> createState() => _ProfilesScreenState();
@@ -63,9 +64,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     });
     try {
       final consents = await _service.getConsents();
-      final hpConsent = consents.where((c) => c.consentType == 'health_profile').firstOrNull;
+      final hpConsent =
+          consents.where((c) => c.consentType == 'health_profile').firstOrNull;
       _healthConsent = hpConsent?.granted ?? false;
-      final familyConsent = consents.where((c) => c.consentType == 'family_profiles').firstOrNull;
+      final familyConsent =
+          consents.where((c) => c.consentType == 'family_profiles').firstOrNull;
       _familyConsent = familyConsent?.granted ?? false;
 
       final hp = await _service.getHealthProfile();
@@ -90,16 +93,20 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   Future<void> _toggleConsent(bool value) async {
     setState(() => _saving = true);
     try {
-      await _service.updateConsent(consentType: 'health_profile', granted: value);
-      setState(() => _healthConsent = value);
+      await widget.appState.setHealthProfileConsent(value);
+      if (mounted) setState(() => _healthConsent = value);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(value ? 'Health profile consent granted.' : 'Health profile consent revoked.')),
+          SnackBar(
+              content: Text(value
+                  ? 'Health profile consent granted.'
+                  : 'Health profile consent revoked.')),
         );
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -124,7 +131,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       }
     } on ApiException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -142,8 +150,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           'Allow SmartFood AI to store and use these details for individual food screening?',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Agree and continue')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Not now')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Agree and continue')),
         ],
       ),
     );
@@ -155,7 +167,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   Future<void> _saveHealthProfile() async {
     if (!_healthConsent) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please grant health profile consent first.')),
+        const SnackBar(
+            content: Text('Please grant health profile consent first.')),
       );
       return;
     }
@@ -187,38 +200,70 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   Future<void> _openFamilyDialog({FamilyProfileModel? existing}) async {
-    if (!await _ensureFamilyConsent()) return;
+    if (!await _ensureFamilyConsent() || !mounted) return;
     final nameCtrl = TextEditingController(text: existing?.memberName ?? '');
-    final relCtrl = TextEditingController(text: existing?.relationshipLabel ?? '');
-    final ageCtrl = TextEditingController(text: existing?.age?.toString() ?? '');
-    final condCtrl = TextEditingController(text: existing?.conditions.join(', ') ?? '');
-    final allergyCtrl = TextEditingController(text: existing?.allergies.join(', ') ?? '');
-    final dietCtrl = TextEditingController(text: existing?.dietaryPreferences.join(', ') ?? '');
-    final goalCtrl = TextEditingController(text: existing?.healthGoals.join(', ') ?? '');
+    final relCtrl =
+        TextEditingController(text: existing?.relationshipLabel ?? '');
+    final ageCtrl =
+        TextEditingController(text: existing?.age?.toString() ?? '');
+    final condCtrl =
+        TextEditingController(text: existing?.conditions.join(', ') ?? '');
+    final allergyCtrl =
+        TextEditingController(text: existing?.allergies.join(', ') ?? '');
+    final dietCtrl = TextEditingController(
+        text: existing?.dietaryPreferences.join(', ') ?? '');
+    final goalCtrl =
+        TextEditingController(text: existing?.healthGoals.join(', ') ?? '');
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Add Family Profile' : 'Edit Family Profile'),
+        title: Text(
+            existing == null ? 'Add Family Profile' : 'Edit Family Profile'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Member Name *')),
-              TextField(controller: relCtrl, decoration: const InputDecoration(labelText: 'Relationship (e.g. Child, Parent) *')),
-              TextField(controller: ageCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age')),
-              TextField(controller: condCtrl, decoration: const InputDecoration(labelText: 'Conditions (comma-separated)')),
-              TextField(controller: allergyCtrl, decoration: const InputDecoration(labelText: 'Allergies (comma-separated)')),
-              TextField(controller: dietCtrl, decoration: const InputDecoration(labelText: 'Dietary Preferences (comma-separated)')),
-              TextField(controller: goalCtrl, decoration: const InputDecoration(labelText: 'Health Goals (comma-separated)')),
+              TextField(
+                  controller: nameCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Member Name *')),
+              TextField(
+                  controller: relCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Relationship (e.g. Child, Parent) *')),
+              TextField(
+                  controller: ageCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Age')),
+              TextField(
+                  controller: condCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Conditions (comma-separated)')),
+              TextField(
+                  controller: allergyCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Allergies (comma-separated)')),
+              TextField(
+                  controller: dietCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Dietary Preferences (comma-separated)')),
+              TextField(
+                  controller: goalCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Health Goals (comma-separated)')),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              if (nameCtrl.text.trim().isEmpty || relCtrl.text.trim().isEmpty) return;
+              if (nameCtrl.text.trim().isEmpty || relCtrl.text.trim().isEmpty) {
+                return;
+              }
               try {
                 if (existing == null) {
                   await _service.createFamilyProfile(
@@ -245,7 +290,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 if (ctx.mounted) Navigator.pop(ctx, true);
               } on ApiException catch (e) {
                 if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.message)));
+                  ScaffoldMessenger.of(ctx)
+                      .showSnackBar(SnackBar(content: Text(e.message)));
                 }
               }
             },
@@ -268,7 +314,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       await _loadAll();
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -285,12 +332,18 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       _dietCtrl.clear();
       _goalsCtrl.clear();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stored health data deleted.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Stored health data deleted.')));
       }
     } on ApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -307,7 +360,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               children: [
                 if (_error != null) ...[
                   SmartFoodCard(
-                    child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    child: Text(_error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -317,27 +372,40 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Active Profile for Scans', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                      Text('Active Profile for Scans',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 6),
-                      const Text('Personalized verdicts will use this profile when you scan or search food.'),
+                      const Text(
+                          'Personalized verdicts will use this profile when you scan or search food.'),
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String?>(
                         initialValue: activeId,
-                        decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Selected Profile'),
+                        decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            labelText: 'Selected Profile'),
                         items: [
-                          const DropdownMenuItem<String?>(value: null, child: Text('My Health Profile')),
+                          const DropdownMenuItem<String?>(
+                              value: null, child: Text('My Health Profile')),
                           ..._familyProfiles.map(
                             (fp) => DropdownMenuItem<String?>(
                               value: fp.id,
-                              child: Text('${fp.memberName} (${fp.relationshipLabel})'),
+                              child: Text(
+                                  '${fp.memberName} (${fp.relationshipLabel})'),
                             ),
                           ),
                         ],
                         onChanged: (val) {
-                          final match = _familyProfiles.where((e) => e.id == val).firstOrNull;
+                          final match = _familyProfiles
+                              .where((e) => e.id == val)
+                              .firstOrNull;
                           widget.appState.setSelectedProfile(
                             familyProfileId: val,
-                            label: match != null ? '${match.memberName} (${match.relationshipLabel})' : null,
+                            label: match != null
+                                ? '${match.memberName} (${match.relationshipLabel})'
+                                : null,
                           );
                           setState(() {});
                         },
@@ -352,11 +420,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('My Health Profile', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                      Text('My Health Profile',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold)),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Health Profile Consent'),
-                        subtitle: const Text('I consent to storing my health & dietary preferences for personalized screening.'),
+                        subtitle: const Text(
+                            'I consent to storing my health & dietary preferences for personalized screening.'),
                         value: _healthConsent,
                         onChanged: _saving ? null : _toggleConsent,
                       ),
@@ -367,7 +440,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                             child: TextField(
                               controller: _ageCtrl,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(labelText: 'Age', border: OutlineInputBorder()),
+                              decoration: const InputDecoration(
+                                  labelText: 'Age',
+                                  border: OutlineInputBorder()),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -375,7 +450,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                             child: TextField(
                               controller: _weightCtrl,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(labelText: 'Weight (kg)', border: OutlineInputBorder()),
+                              decoration: const InputDecoration(
+                                  labelText: 'Weight (kg)',
+                                  border: OutlineInputBorder()),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -383,7 +460,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                             child: TextField(
                               controller: _heightCtrl,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(labelText: 'Height (cm)', border: OutlineInputBorder()),
+                              decoration: const InputDecoration(
+                                  labelText: 'Height (cm)',
+                                  border: OutlineInputBorder()),
                             ),
                           ),
                         ],
@@ -392,7 +471,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       TextField(
                         controller: _allergiesCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Allergies (comma-separated, e.g. peanut, milk)',
+                          labelText:
+                              'Allergies (comma-separated, e.g. peanut, milk)',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -400,7 +480,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       TextField(
                         controller: _conditionsCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Health Conditions (e.g. diabetes, hypertension)',
+                          labelText:
+                              'Health Conditions (e.g. diabetes, hypertension)',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -408,7 +489,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       TextField(
                         controller: _dietCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Dietary Preferences (e.g. vegetarian, vegan)',
+                          labelText:
+                              'Dietary Preferences (e.g. vegetarian, vegan)',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -416,7 +498,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       TextField(
                         controller: _goalsCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Health Goals (e.g. low_sugar, low_sodium)',
+                          labelText:
+                              'Health Goals (e.g. low_sugar, low_sodium)',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -445,14 +528,19 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Family Profile Consent'),
-                        subtitle: const Text('Allow storage and screening of family members’ ages, allergies, conditions and dietary preferences.'),
+                        subtitle: const Text(
+                            'Allow storage and screening of family members’ ages, allergies, conditions and dietary preferences.'),
                         value: _familyConsent,
                         onChanged: _saving ? null : _toggleFamilyConsent,
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Family Profiles', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                          Text('Family Profiles',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold)),
                           TextButton.icon(
                             onPressed: () => _openFamilyDialog(),
                             icon: const Icon(Icons.add),
@@ -470,18 +558,22 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           (fp) => ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: const Icon(Icons.family_restroom),
-                            title: Text('${fp.memberName} (${fp.relationshipLabel})'),
+                            title: Text(
+                                '${fp.memberName} (${fp.relationshipLabel})'),
                             subtitle: Text([
                               if (fp.age != null) 'Age ${fp.age}',
-                              if (fp.allergies.isNotEmpty) 'Allergies: ${fp.allergies.join(', ')}',
-                              if (fp.conditions.isNotEmpty) 'Conditions: ${fp.conditions.join(', ')}',
+                              if (fp.allergies.isNotEmpty)
+                                'Allergies: ${fp.allergies.join(', ')}',
+                              if (fp.conditions.isNotEmpty)
+                                'Conditions: ${fp.conditions.join(', ')}',
                             ].join(' • ')),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
                                   icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () => _openFamilyDialog(existing: fp),
+                                  onPressed: () =>
+                                      _openFamilyDialog(existing: fp),
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline),

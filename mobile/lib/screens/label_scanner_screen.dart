@@ -36,8 +36,10 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
 
   File? _selectedImage;
   bool _visionConsent = false;
+  bool _frontPackaging = false;
   bool _loading = false;
   String? _rawOcrPreserved;
+  Map<String, dynamic>? _frontPackagingResult;
   String? _error;
 
   @override
@@ -65,12 +67,18 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
       if (picked != null && mounted) {
         setState(() {
           _selectedImage = File(picked.path);
+          _frontPackagingResult = null;
+          _rawOcrPreserved = null;
+          _nameCtrl.clear();
+          _ingCtrl.clear();
+          _nutrCtrl.clear();
           _error = null;
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Unable to access camera or gallery.');
+      }
     }
   }
 
@@ -84,6 +92,7 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
     try {
       final fields = <String, String>{
         'vision_consent': _visionConsent ? 'true' : 'false',
+        'image_mode': _frontPackaging ? 'front_packaging' : 'back_label',
       };
       if (_barcodeCtrl.text.trim().isNotEmpty) {
         fields['barcode'] = _barcodeCtrl.text.trim();
@@ -95,15 +104,57 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
       );
       final ocrSummary = fused['ocr_summary'] as Map<String, dynamic>?;
       final rawText = (ocrSummary?['raw_text'] as String?) ?? '';
+      final front = fused['front_packaging'] as Map<String, dynamic>?;
       setState(() {
         _rawOcrPreserved = rawText;
         _ingCtrl.text = rawText;
         _nutrCtrl.text = rawText;
+        _frontPackagingResult = front;
+        final metadata = front?['metadata'] as Map<String, dynamic>?;
+        if (_frontPackaging && metadata?['product_name'] is String) {
+          _nameCtrl.text = metadata!['product_name'] as String;
+        }
       });
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
       setState(() => _error = 'Failed to analyze label image.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _useCatalogCandidate(Map<String, dynamic> product) async {
+    if (widget.onComparisonProduct != null) {
+      widget.onComparisonProduct!(product);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final recommendation = await widget.appState.api.postJson(
+        '/recommendations/evaluate',
+        {
+          'product_payload': product,
+          if (widget.appState.activeScreeningProfileMap != null)
+            'profile': widget.appState.activeScreeningProfileMap,
+        },
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ProductResultScreen(
+            appState: widget.appState,
+            product: product,
+            recommendation: recommendation,
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -195,6 +246,37 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           if (!widget.startManualMode) ...[
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                    value: false,
+                    label: Text('Back label'),
+                    icon: Icon(Icons.document_scanner_outlined)),
+                ButtonSegment(
+                    value: true,
+                    label: Text('Front packaging'),
+                    icon: Icon(Icons.inventory_2_outlined)),
+              ],
+              selected: {_frontPackaging},
+              onSelectionChanged: _loading
+                  ? null
+                  : (selection) => setState(() {
+                        _frontPackaging = selection.first;
+                        _frontPackagingResult = null;
+                        _rawOcrPreserved = null;
+                        _nameCtrl.clear();
+                        _ingCtrl.clear();
+                        _nutrCtrl.clear();
+                      }),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _frontPackaging
+                  ? 'Extract provisional name, brand, flavour and quantity text, then choose an exact catalog match. If uncertain, scan the barcode or back label.'
+                  : 'Extract ingredients and nutrition text from the back label.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -231,7 +313,7 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
                 title: const Text(
                     'Allow optional AI Vision fallback (requires explicit consent)'),
                 subtitle: const Text(
-                    'When unchecked, analysis uses local OpenCV + RapidOCR/Tesseract only.'),
+                    'When unchecked, analysis uses local OpenCV + RapidOCR/Tesseract only. Checking sends this image to the configured external provider.'),
               ),
               FilledButton.icon(
                 onPressed: _loading ? null : _runOcrUpload,
@@ -259,6 +341,64 @@ class _LabelScannerScreenState extends State<LabelScannerScreen> {
                 ),
               ],
             ),
+            if (_frontPackagingResult != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                (_frontPackagingResult!['next_step'] ??
+                        'Choose the exact product if a reliable match is available.')
+                    .toString(),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              if (_frontPackagingResult!['metadata'] is Map)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Extracted front-pack text · provisional',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        for (final entry
+                            in (_frontPackagingResult!['metadata'] as Map)
+                                .entries)
+                          Text(
+                              '${entry.key.replaceAll('_', ' ')}: ${entry.value ?? 'Unavailable'}'),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_frontPackagingResult!['warning'] != null)
+                Text(
+                  _frontPackagingResult!['warning'].toString(),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ...((_frontPackagingResult!['candidates'] as List?) ?? const [])
+                  .whereType<Map>()
+                  .map((item) {
+                final candidate = item.cast<String, dynamic>();
+                return Card(
+                  child: ListTile(
+                    title: Text(
+                        (candidate['name'] ?? 'Product name unavailable')
+                            .toString()),
+                    subtitle: Text(
+                      [
+                        if (candidate['brand'] != null)
+                          candidate['brand'].toString(),
+                        if (candidate['quantity_text'] != null)
+                          candidate['quantity_text'].toString(),
+                        if (candidate['barcode'] != null)
+                          'Barcode ${candidate['barcode']}',
+                        'Source: ${(candidate['source_metadata'] as Map?)?['source'] ?? 'catalog record'}',
+                      ].join(' · '),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward),
+                    onTap:
+                        _loading ? null : () => _useCatalogCandidate(candidate),
+                  ),
+                );
+              }),
+            ],
           ],
           const SizedBox(height: 12),
           TextField(

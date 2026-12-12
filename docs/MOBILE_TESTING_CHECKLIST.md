@@ -2,35 +2,34 @@
 
 **Status:** Preparation complete; physical-device testing has not started.
 
-**Checkpoint:** `integrate/mobile-and-admin` at `7b5e71e47728f722e7b774b5ba4423dd4ee9967d`
+**Source checkpoint:** `integrate/mobile-and-admin` base `a78666a`; follow-up privacy/PDF fixes are included in this build.
 
 **APK:** `mobile/build/app/outputs/flutter-apk/app-debug.apk`
 
-**Built API URL:** `http://192.168.29.212:8000/api/v1` (Wi-Fi address observed on 2026-12-11; recalculate before any LAN test)
+**Built API URL:** `http://192.168.29.212:8000/api/v1` (Wi-Fi address rechecked on 2026-12-12; recalculate before any LAN test)
 
-**Direct Chrome download:** [smartfood-ai-debug.apk](http://192.168.29.212:8085/smartfood-ai-debug.apk)
+**Direct Chrome download:** unavailable; the local APK server on port 8085 is not running. Use the local APK file or start the approved local transfer workflow when a phone is ready.
 
 **Phone connectivity check:** `http://192.168.29.212:8000/api/v1/health/ready` (expect `{"status":"ready","database":"connected","database_error":null}`)
 
 ## Preparation evidence
 
-- [x] Branch and commit verified; source worktree clean after the APK build.
-- [x] Managed backend started on `127.0.0.1:8000`; `/api/v1/health/ready` reported `ready` and database `connected`.
+- [x] Branch and base checkpoint verified; follow-up source changes were present during the APK build.
+- [x] Backend listening on the current Wi-Fi IPv4 `192.168.29.212:8000`; `/api/v1/health/ready` reported `ready` and database `connected`.
 - [x] `/api/v1/health` returned `ok`; PostgreSQL was queried read-only.
 - [x] `/api/v1/analysis/models` reported active NOVA and nutrition models at `v1.0.0`; RapidOCR and Tesseract were available.
 - [x] Flutter 3.50.2, Dart 3.14.2, Android SDK/build-tools 36.0.0, Java 17 and Android licenses verified.
-- [x] Fresh debug APK built with `--no-pub`; SHA-256 `382C91351D470407515C1210B0FCFC76317B175EE05DCF5C7C63239405751555`.
-- [x] APK signature and metadata verified: package `com.smartfood.ai.smartfood_ai`, version `0.1.0` / code `1`, minimum API 24, target API 36, Android Debug signer. The compiled debug APK contains the API URL above.
-- [x] User-approved temporary firewall rule is active: Wi-Fi only, local address `192.168.29.212`, TCP ports `8000` and `8085`, remote subnet `192.168.29.0/24`, Public profile. The firewall remains enabled.
-- [x] Backend now binds only to `192.168.29.212:8000`; laptop request to `/health/ready` returns `ready` / `connected`.
-- [x] Temporary APK-only server binds only to `192.168.29.212:8085`; `HEAD /smartfood-ai-debug.apk` returned HTTP 200 with the expected APK length and MIME type; `/` returned 404.
-- [x] Laptop downloaded the served APK to a temporary file; HTTP 200, 199,015,037 bytes and SHA-256 matched the build. The temporary verification copy was removed.
-- [ ] Physical Android device authorization and installation — user will download/install in Chrome; not yet confirmed.
+- [x] Fresh debug APK built from current source with `--dart-define=API_BASE_URL=http://192.168.29.212:8000/api/v1`; size **199,029,187 bytes**, SHA-256 `565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045`.
+- [x] APK metadata and v2 signature verified: package `com.smartfood.ai.smartfood_ai`, version `0.1.0` / code `1`, minimum API 24, target API 36, Android Debug signer. The build uses the API URL above.
+- [x] Backend readiness returned `ready` / `connected`; models and OCR engines were available.
+- [ ] Re-check the previously approved, Wi-Fi-only firewall rule before phone testing. No firewall settings were changed during this verification.
+- [ ] Local APK-only server is not running on port 8085; no direct phone download was attempted.
+- [ ] Physical Android device authorization and installation — no device was attached during this verification.
 - [ ] Phone opens the health endpoint and receives the expected ready/connected response.
 - [ ] Chrome downloads and installs the debug APK; phone-side download/install is not yet confirmed.
 - [ ] Physical feature tests and device logs — pending.
 
-The APK is a **debug-only** build. The debug manifest permits cleartext HTTP; do not distribute this APK or use it for production credentials. The API address can change when the laptop reconnects; check it again before testing. The temporary firewall rule must be removed after testing. No other firewall rule or setting was changed.
+The APK is a **debug-only** build. The debug manifest permits cleartext HTTP; do not distribute this APK or use it for production credentials. The API address can change when the laptop reconnects; check it again before testing. Re-check the previously approved temporary firewall rule before use, and remove it after testing if it remains enabled. No firewall settings were changed during this verification.
 
 Flutter doctor reported Visual Studio missing for Windows desktop development; this does not block Android. A bare `adb` command was not on `PATH`, but the SDK's `platform-tools\adb.exe` works. Gradle emitted a future Kotlin Gradle Plugin compatibility warning for `mobile_scanner` and `share_plus`; APK build succeeded.
 
@@ -40,7 +39,7 @@ The first local full-download smoke test returned HTTP 200 and the expected SHA-
 
 Proceed one feature at a time. Use a dedicated test customer account and synthetic, non-sensitive data. Enter credentials only on the phone; never paste passwords, access tokens, private health data or document contents into chat or logs. Avoid deleting or editing existing PostgreSQL records. If account registration would create a new record, stop and confirm that a dedicated test account is acceptable.
 
-Before feature 1, open the phone connectivity-check URL above in Chrome. If it returns ready/connected, download the APK using the direct link and install it. The APK is about 190 MiB; leave at least 300 MiB free. If Android asks to allow installs from Chrome, enable that permission only if comfortable and turn it off again after installation. Do not bypass a warning you do not recognize; report the exact text. Once installed, proceed to Authentication only.
+Before feature 1, re-check the laptop's current Wi-Fi IPv4 address and open the health endpoint above from the phone. The direct APK server is currently stopped; use the local APK file through an authorized transfer method, and do not assume the previous address or start a broader firewall rule. The APK is about 190 MiB; leave at least 300 MiB free. If Android asks to allow installs from Chrome, enable that permission only if comfortable and turn it off again after installation. Do not bypass a warning you do not recognize; report the exact text. Once installed, proceed to Authentication only.
 
 ### 1. Authentication — next
 

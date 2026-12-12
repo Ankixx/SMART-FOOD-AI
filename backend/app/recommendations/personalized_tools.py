@@ -32,7 +32,7 @@ def compare_products_personalized(
     }
 
     enriched_rows: list[dict[str, Any]] = []
-    for row, ev in zip(base_comp["products"], evaluations):
+    for product_index, (row, ev) in enumerate(zip(base_comp["products"], evaluations)):
         verdict = ev.get("verdict", RecommendationVerdict.VERIFY_BEFORE_BUYING.value)
         metrics = row.get("metrics") or {}
 
@@ -47,10 +47,7 @@ def compare_products_personalized(
             goal_notes.append(f"Sodium measured at {metrics['sodium_mg']}mg")
 
         family_evaluations: list[dict[str, Any]] = []
-        product_payload = next(
-            (prod for prod in products if (prod.get("name") or "") == row["name"]),
-            {},
-        )
+        product_payload = products[product_index]
         for index, family_profile in enumerate(family_profiles or []):
             family_ev = evaluate_purchase_recommendation(
                 product_payload,
@@ -68,6 +65,7 @@ def compare_products_personalized(
         enriched_rows.append(
             {
                 **row,
+                "comparison_index": product_index,
                 "personalized_verdict": verdict,
                 "personalized_explanation": ev.get("simple_explanation"),
                 "personalized_reasons": ev.get("main_reasons", []),
@@ -92,8 +90,8 @@ def compare_products_personalized(
             },
         }
 
-    eligible = [
-        row for row in enriched_rows
+    eligible_indices = [
+        index for index, row in enumerate(enriched_rows)
         if not row["allergy_concerns"]
         and row["personalized_verdict"] != RecommendationVerdict.AVOID_BUYING.value
         and not any(
@@ -102,23 +100,33 @@ def compare_products_personalized(
             for item in row["family_evaluations"]
         )
     ]
+    eligible = [enriched_rows[index] for index in eligible_indices]
+    best_index: int | None = None
     best_pick: str | None = None
+    chosen_row: dict[str, Any] | None = None
+    blocking_profiles: list[str] = []
+    family_status = "unverified"
     if not eligible:
         fit_explanation = "None of the compared products is suitable for the selected profile because all have allergy warnings or an avoid verdict."
+        blocking_profiles = sorted({
+            item["profile_label"]
+            for row in enriched_rows
+            for item in row["family_evaluations"]
+            if item["verdict"] == RecommendationVerdict.AVOID_BUYING.value
+            or bool(item["allergy_concerns"])
+        })
+        family_status = "unsuitable" if blocking_profiles else "unverified"
     else:
         best_priority = max(_VERDICT_PRIORITY.get(row["personalized_verdict"], 0) for row in eligible)
         best_rows = [
-            row for row in eligible
-            if _VERDICT_PRIORITY.get(row["personalized_verdict"], 0) == best_priority
+            (index, enriched_rows[index]) for index in eligible_indices
+            if _VERDICT_PRIORITY.get(enriched_rows[index]["personalized_verdict"], 0) == best_priority
         ]
         if len(best_rows) == 1 and best_priority > _VERDICT_PRIORITY[RecommendationVerdict.VERIFY_BEFORE_BUYING.value]:
-            best_pick = best_rows[0]["name"]
-        elif len(best_rows) > 1:
-            generic_pick = base_comp.get("recommended_relative_choice")
-            if generic_pick and any(row["name"] == generic_pick for row in best_rows):
-                best_pick = generic_pick
-        if best_pick:
-            best = next(row for row in enriched_rows if row["name"] == best_pick)
+            best_index = best_rows[0][0]
+        best_pick = enriched_rows[best_index]["name"] if best_index is not None else None
+        if best_index is not None:
+            best = enriched_rows[best_index]
             fit_explanation = (
                 f"{best_pick} has the strongest available recommendation verdict for this profile "
                 f"({best['personalized_verdict']}) without a detected allergy warning."
@@ -128,10 +136,7 @@ def compare_products_personalized(
         else:
             fit_explanation = "No single product is clearly better for this profile; review the verdicts and measured trade-offs."
 
-        chosen_row = next(
-            (row for row in enriched_rows if row["name"] == best_pick),
-            None,
-        )
+        chosen_row = enriched_rows[best_index] if best_index is not None else None
         blocking_profiles = sorted({
             item["profile_label"]
             for item in (chosen_row or {}).get("family_evaluations", [])
@@ -144,6 +149,11 @@ def compare_products_personalized(
             if item["verdict"] == RecommendationVerdict.AVOID_BUYING.value
             or bool(item["allergy_concerns"])
         })
+        evaluated_family_rows = (
+            (chosen_row or {}).get("family_evaluations", [])
+            if chosen_row
+            else [item for row in enriched_rows for item in row["family_evaluations"]]
+        )
         family_status = "unsuitable" if blocking_profiles else (
             "needs_caution"
             if any(
@@ -151,8 +161,7 @@ def compare_products_personalized(
                     RecommendationVerdict.BUY_WITH_CAUTION.value,
                     RecommendationVerdict.VERIFY_BEFORE_BUYING.value,
                 }
-                for row in enriched_rows
-                for item in row["family_evaluations"]
+                for item in evaluated_family_rows
             )
             else "suitable"
         )
@@ -162,6 +171,7 @@ def compare_products_personalized(
         "refusal_reasons": base_comp["refusal_reasons"],
         "recommended_relative_choice": best_pick,
         "recommended_for_profile": best_pick,
+        "recommended_comparison_index": best_index,
         "conclusion": fit_explanation,
         "goal_fit_explanation": fit_explanation,
         "nutrient_differences": base_comp["nutrient_differences"],
@@ -169,12 +179,17 @@ def compare_products_personalized(
         "family_suitability": {
             "profiles_evaluated": len(family_profiles or []),
             "best_product": best_pick,
+            "best_product_index": best_index,
             "status": family_status,
             "blocking_profiles": blocking_profiles,
             "summary": (
                 "No compared product is suitable for the whole family because an allergy or dietary conflict was found."
                 if blocking_profiles
-                else "No direct allergy or dietary conflict was found in the evaluated family profiles."
+                else (
+                    "No direct allergy or dietary conflict was found for the selected best product; review warnings on each compared product."
+                    if best_index is not None
+                    else "No clear allergy-safe best product was selected; review each profile result."
+                )
             ),
         },
         "disclaimer": base_comp["disclaimer"],

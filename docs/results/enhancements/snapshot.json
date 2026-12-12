@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-11",
-  "checkpoint": "7b5e71e",
+  "date": "2026-12-12",
+  "checkpoint": "a78666a",
   "implementation": [
     "Family-aware recommendation evaluation using the existing engine",
     "Family-aware comparison and alternatives filtering",
@@ -10,19 +10,19 @@
   ],
   "backend": {
     "offline_suite": {
-      "passed": 101,
+      "passed": 109,
       "deselected": 1,
       "warnings": 2
     },
-    "critical_suite": {
-      "passed": 19
+    "family_report_regression": {
+      "passed": 3
     }
   },
   "flutter": {
     "tests_passed": 13,
     "analyze_errors": 0,
     "analyze_warnings": 0,
-    "informational": 42
+    "informational": 34
   },
   "admin": {
     "lint": "passed",
@@ -30,25 +30,27 @@
     "production_build": "passed"
   },
   "pdf": {
-    "enhanced_smoke_valid": true,
-    "bytes": 6196
+    "consent_filtering_and_chart_content_tests_passed": true,
+    "tests_passed": 3
   },
   "apk": {
     "path": "mobile/build/app/outputs/flutter-apk/app-debug.apk",
-    "bytes": 199027892,
-    "sha256": "87CCC696D8261EE4434ACEA8DF09510FBC4C8CAE6B897B52D290CCE7CD2B1D12",
+    "bytes": 199029187,
+    "sha256": "565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045",
     "signature_verified": true,
     "signature_scheme": "v2",
     "api_base_url": "http://192.168.29.212:8000/api/v1"
   },
   "physical_device": {
     "testing_claimed": false,
+    "adb_devices": 0,
     "reason": "Automated and APK verification only; handset behavior is pending."
   },
   "limitations": [
     "Live external Open Food Facts test deselected in offline suite",
     "No retraining performed",
     "No physical-device feature walkthrough completed",
-    "Family/PDF UI should still receive real-device smoke verification"
+    "PDF family sections are included only after family-profile consent",
+    "APK HTTP download server is not running"
   ]
 }

@@ -94,20 +94,23 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
   Future<void> _pickImage(ImageSource source) async {
     setState(() => _error = null);
     try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 1800);
+      final picked = await _picker.pickImage(
+          source: source, imageQuality: 85, maxWidth: 1800);
       if (picked != null && mounted) {
         setState(() => _selectedImage = picked);
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Could not access ${source == ImageSource.camera ? "camera" : "gallery"}: $e');
+        setState(() => _error =
+            'Could not access ${source == ImageSource.camera ? "camera" : "gallery"}: $e');
       }
     }
   }
 
   Future<void> _submitImage() async {
     if (_selectedImage == null) {
-      setState(() => _error = 'Please capture or select a food label image first.');
+      setState(
+          () => _error = 'Please capture or select a food label image first.');
       return;
     }
     setState(() {
@@ -123,7 +126,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+          builder: (_) => AnalysisResultScreen(
+              data: result, appState: widget.appState, copilot: widget.copilot),
         ),
       );
     } on ApiException catch (e) {
@@ -149,7 +153,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+          builder: (_) => AnalysisResultScreen(
+              data: result, appState: widget.appState, copilot: widget.copilot),
         ),
       );
     } on ApiException catch (e) {
@@ -170,7 +175,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
     final ingredients = _manualIngredientsCtrl.text.trim();
     final nutrition = _manualNutritionCtrl.text.trim();
     if (ingredients.isEmpty && nutrition.isEmpty) {
-      setState(() => _error = 'Enter ingredients text or nutrition text to analyze.');
+      setState(() =>
+          _error = 'Enter ingredients text or nutrition text to analyze.');
       return;
     }
     setState(() {
@@ -196,7 +202,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+          builder: (_) => AnalysisResultScreen(
+              data: result, appState: widget.appState, copilot: widget.copilot),
         ),
       );
     } on ApiException catch (e) {
@@ -209,7 +216,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
   Future<void> _runSearch() async {
     final q = _searchCtrl.text.trim();
     if (q.isEmpty) {
-      setState(() => _error = 'Enter a product name, brand, or category to search.');
+      setState(
+          () => _error = 'Enter a product name, brand, or category to search.');
       return;
     }
     setState(() {
@@ -237,7 +245,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+          builder: (_) => AnalysisResultScreen(
+              data: result, appState: widget.appState, copilot: widget.copilot),
         ),
       );
     } on ApiException catch (e) {
@@ -254,10 +263,22 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       children: [
         SegmentedButton<ScanMode>(
           segments: const [
-            ButtonSegment(value: ScanMode.image, icon: Icon(Icons.camera_alt_outlined), label: Text('Label')),
-            ButtonSegment(value: ScanMode.barcode, icon: Icon(Icons.qr_code_scanner), label: Text('Barcode')),
-            ButtonSegment(value: ScanMode.manual, icon: Icon(Icons.edit_note), label: Text('Manual')),
-            ButtonSegment(value: ScanMode.search, icon: Icon(Icons.search), label: Text('Search')),
+            ButtonSegment(
+                value: ScanMode.image,
+                icon: Icon(Icons.camera_alt_outlined),
+                label: Text('Label')),
+            ButtonSegment(
+                value: ScanMode.barcode,
+                icon: Icon(Icons.qr_code_scanner),
+                label: Text('Barcode')),
+            ButtonSegment(
+                value: ScanMode.manual,
+                icon: Icon(Icons.edit_note),
+                label: Text('Manual')),
+            ButtonSegment(
+                value: ScanMode.search,
+                icon: Icon(Icons.search),
+                label: Text('Search')),
           ],
           selected: {_mode},
           onSelectionChanged: (s) => setState(() {
@@ -271,9 +292,13 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
           SmartFoodCard(
             child: Row(
               children: [
-                Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
+                Icon(Icons.error_outline,
+                    color: Theme.of(context).colorScheme.error),
                 const SizedBox(width: 10),
-                Expanded(child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                Expanded(
+                    child: Text(_error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error))),
               ],
             ),
           ),
@@ -292,7 +317,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Specialized Wellness Scanners', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('Medicine Information',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -300,24 +326,12 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
                 children: [
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => MedicineScannerScreen(appState: widget.appState)),
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              MedicineScannerScreen(appState: widget.appState)),
                     ),
                     icon: const Icon(Icons.medication_outlined, size: 18),
                     label: const Text('Medicine Scanner'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => LabReportScreen(appState: widget.appState)),
-                    ),
-                    icon: const Icon(Icons.biotech_outlined, size: 18),
-                    label: const Text('Lab Report'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => MedicalDocumentScreen(appState: widget.appState)),
-                    ),
-                    icon: const Icon(Icons.description_outlined, size: 18),
-                    label: const Text('Medical Document'),
                   ),
                 ],
               ),
@@ -334,7 +348,11 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Food Label Image Analysis', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text('Food Label Image Analysis',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text(
             'Tip: For curved tubs or small print, take a close-up of the Ingredients list or Nutrition Table, or capture Mfg/Expiry dates separately if needed.',
@@ -344,7 +362,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _loading ? null : () => _pickImage(ImageSource.camera),
+                  onPressed:
+                      _loading ? null : () => _pickImage(ImageSource.camera),
                   icon: const Icon(Icons.camera_alt),
                   label: const Text('Camera'),
                 ),
@@ -352,7 +371,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _loading ? null : () => _pickImage(ImageSource.gallery),
+                  onPressed:
+                      _loading ? null : () => _pickImage(ImageSource.gallery),
                   icon: const Icon(Icons.photo_library_outlined),
                   label: const Text('Gallery'),
                 ),
@@ -403,12 +423,20 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Barcode Lookup', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text('Barcode Lookup',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           FilledButton.icon(
-            onPressed: _loading ? null : () => setState(() => _scannerActive = !_scannerActive),
+            onPressed: _loading
+                ? null
+                : () => setState(() => _scannerActive = !_scannerActive),
             icon: Icon(_scannerActive ? Icons.close : Icons.qr_code_scanner),
-            label: Text(_scannerActive ? 'Close Camera Scanner' : 'Open Camera Barcode Scanner'),
+            label: Text(_scannerActive
+                ? 'Close Camera Scanner'
+                : 'Open Camera Barcode Scanner'),
           ),
           if (_scannerActive) ...[
             const SizedBox(height: 12),
@@ -439,7 +467,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: _loading ? null : () => _lookupBarcode(_barcodeCtrl.text),
+            onPressed:
+                _loading ? null : () => _lookupBarcode(_barcodeCtrl.text),
             icon: const Icon(Icons.search),
             label: const Text('Look Up Barcode'),
           ),
@@ -453,7 +482,11 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Manual Food Label Entry', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text('Manual Food Label Entry',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           TextField(
             controller: _manualNameCtrl,
@@ -495,7 +528,8 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
             maxLines: 3,
             decoration: const InputDecoration(
               labelText: 'Nutrition facts text (per 100g)',
-              hintText: 'e.g., Energy 420 kcal, Sugar 18g, Sodium 320mg, Protein 7g',
+              hintText:
+                  'e.g., Energy 420 kcal, Sugar 18g, Sodium 320mg, Protein 7g',
               border: OutlineInputBorder(),
             ),
           ),
@@ -518,7 +552,11 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Search Food Products', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              Text('Search Food Products',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               TextField(
                 controller: _searchCtrl,
@@ -553,10 +591,14 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.fastfood_outlined),
-                  title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(item.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text([
-                    if (item.brand != null && item.brand!.isNotEmpty) item.brand!,
-                    if (item.quantityText != null && item.quantityText!.isNotEmpty) item.quantityText!,
+                    if (item.brand != null && item.brand!.isNotEmpty)
+                      item.brand!,
+                    if (item.quantityText != null &&
+                        item.quantityText!.isNotEmpty)
+                      item.quantityText!,
                     item.source,
                   ].join(' • ')),
                   trailing: const Icon(Icons.chevron_right),

@@ -1,7 +1,27 @@
 # SmartFood AI — Development & Environment Audit
 
-**Date:** 2026-12-09
+**Original audit date:** 2026-12-09
 **Project Mode:** Greenfield (built from scratch in `C:\Users\ASUS\OneDrive\Desktop\SMART-FOOD-AI`)
+
+## Current validation addendum — 2026-12-12
+
+### Phase 7 public website continuation
+
+- Implemented the public React 19 + Vite 6 portal in `apps/public-web/` with all required route groups, responsive navigation and published-only CMS/API integration.
+- `npm.cmd run build` passed for `apps/public-web`; the local preview returned HTTP 200 at `127.0.0.1:5173`.
+- The public APK page has no fabricated download. It reads latest/published releases and renders "Coming soon" unless the backend marks a release downloadable.
+- Live backend/public-CMS browser validation remains pending because no backend process was running during this continuation and no public CMS/APK publication was approved.
+
+This addendum records checks run after the family/comparison/report implementation. It supersedes earlier APK and test counts below for the current source.
+
+- **Branch/checkpoint:** `integrate/mobile-and-admin`, base checkpoint `a78666a`; the follow-up consent/PDF fixes are local work.
+- **Backend:** `pytest -m "not live_off" -q` — **109 passed, 1 deselected, 2 warnings**. The deselected case requires live Open Food Facts; warnings are Starlette deprecation and a duplicate ZIP entry in an archive-validation fixture. Focused family/report PDF tests: **3 passed**.
+- **Flutter:** `flutter test --no-pub` — **13 passed**. `flutter analyze --no-fatal-infos` completed with **0 errors, 0 warnings, 34 informational findings**, principally the Flutter Material import deprecation.
+- **Administrator web:** ESLint passed, Vitest **20/20**, Vite production build passed.
+- **Runtime readiness:** `/api/v1/health/ready` returned `ready` / `connected` from the current Wi-Fi interface. `/api/v1/analysis/models` reported NOVA and nutrition v1.0.0 active, RapidOCR and Tesseract available. No database migration or ML retraining was performed.
+- **Fresh debug APK:** `mobile/build/app/outputs/flutter-apk/app-debug.apk`, **199,029,187 bytes**, SHA-256 `565D3A09D8DA2340EEE0BB187EFB311E28488CF8833FBE013E4FF193AF73B045`; Android package `com.smartfood.ai.smartfood_ai`, version `0.1.0` / code `1`, min API 24 / target API 36, v2 debug signature verified. The current build uses `http://192.168.29.212:8000/api/v1`.
+- **Physical testing:** ADB reports no attached Android device; no installation or handset testing was performed. The port-8085 APK download server is not running. Phone connectivity and camera/OCR/PDF behavior remain unverified on hardware.
+- **Privacy/PDF fixes:** Family report sections are included only with active `family_profiles` consent; saved health screening data is suppressed after health-consent revocation. A PDF chart path referencing an undefined value was corrected and exercised with extracted-content checks.
 
 ## 1. Local Environment Audit
 
@@ -200,3 +220,23 @@ Preserved the existing branch and pre-enhancement Git bundle. Backend changes re
 - One final debug APK: 199,027,892 bytes, Android v2 signature verified, SHA-256 `87CCC696D8261EE4434ACEA8DF09510FBC4C8CAE6B897B52D290CCE7CD2B1D12`.
 
 The temporary APK download server and named firewall rule used for earlier wireless preparation were stopped/removed; Windows Firewall remains enabled. No physical-device feature testing is claimed. The new implementation is documented in [docs/ENHANCED_MOBILE_CHECKPOINT.md](docs/ENHANCED_MOBILE_CHECKPOINT.md) and [docs/results/enhancements/snapshot.json](docs/results/enhancements/snapshot.json).
+
+## Intelligence and functionality enhancement — 2026-12-12
+
+Starting checkpoint: `a78666aef27897c76fa068050d297a09ea4e9427` on `integrate/mobile-and-admin`.
+
+- Extended the existing `LabelScannerScreen` with front-packaging mode. OCR/optional consented vision extracts only provisional name, brand, flavour, variant and quantity; catalog search uses local products and Open Food Facts and requires a user-selected candidate. Unknown/ambiguous results direct the user to barcode or back-label scanning. Front text is not treated as a full ingredient/nutrition label.
+- Added optional Gemini Copilot conversation support using the server-side `GEMINI_API_KEY`, separately gated by `ENABLE_GEMINI_ASSISTANT` (default false) and explicit per-request app consent. Conversation history is bounded to 12 turns. Local knowledge-base/recommendation fallback remains active, and allergies, diet conflicts and non-conditional verdicts are never delegated to the model. The provider was tested with a mocked response only.
+- Medicine packaging uses local hybrid OCR and marks results provisional. Added manual name lookup through NLM RxNorm only with explicit user consent; the source is suitable for terminology, not Indian product approval or clinical guidance. All unavailable clinical details remain explicitly unavailable. No India-authoritative medicine database is configured.
+- Removed Lab Report and Medical Document navigation, quick actions, screens, mobile service methods and backend routes after confirming repository consumers were limited to those mobile surfaces and their tests. No database rows were modified.
+- Corrected comparison identity handling to use product indexes rather than duplicate product names for family allergy evaluation and selected-product reporting.
+
+Verification executed:
+
+- Backend: `pytest -q tests/test_recommendations.py tests/test_image_upload_validation.py tests/test_wellness.py --tb=short` — **18 passed**, one Starlette `BlockingPortal` deprecation warning.
+- Flutter: `flutter analyze --no-fatal-infos` — **0 errors, 0 warnings, 34 informational notices**; `flutter test --no-pub --reporter compact` — **13 passed**.
+- Administrator: `npm.cmd run lint` passed; `npm.cmd run test` — **20/20 passed**; `npm.cmd run build` passed.
+- Android: fresh debug APK built for the currently observed Wi-Fi address `192.168.29.212`. Package `com.smartfood.ai.smartfood_ai`, version `0.1.0`/code `1`, minimum API 24, size `199,029,186` bytes; Android v2 signature verified. SHA-256: `9AB37AB4CBAEA506633FE78323BA1892637BC5350E2837C67E0D0E91CF558321`.
+- ADB reported no connected devices. No backend listener was present on port 8000, so no physical install or phone connectivity check was performed. Live Gemini/RxNorm calls were not made.
+
+No PostgreSQL records, `backend/.env`, ML artifacts or model versions were changed. No public release, Git push, merge or model retraining occurred. Other worktree edits outside this milestone were left untouched and excluded from its checkpoint.

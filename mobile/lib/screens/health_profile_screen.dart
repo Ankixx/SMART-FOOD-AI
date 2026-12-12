@@ -72,7 +72,8 @@ class _HealthProfileScreenState extends State<HealthProfileScreen> {
     _diets = Set.from(hp?.dietaryPreferences ?? const []);
     _allergies = Set.from(hp?.allergies ?? const []);
     _goals = Set.from(hp?.healthGoals ?? const []);
-    _consentGranted = hp != null;
+    _consentGranted =
+        hp != null && widget.appState.healthProfileConsentGranted;
   }
 
   @override

@@ -220,8 +220,9 @@ class _ProductComparisonScreenState extends State<ProductComparisonScreen> {
   Future<void> _loadSelectedProduct(
       {String? productId, String? barcode}) async {
     if (_selected.length >= 4) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Compare up to 4 products at a time.');
+      }
       return;
     }
     final path = productId != null
@@ -675,8 +676,9 @@ class _MetricComparisonChart extends StatelessWidget {
           (product['metric_units'] as Map?)?.cast<String, dynamic>() ??
               const <String, dynamic>{};
       final unit = (units[metricKey] ?? defaultUnit).toString();
-      if (rawValue is! num || unit != defaultUnit)
+      if (rawValue is! num || unit != defaultUnit) {
         return const SizedBox.shrink();
+      }
       values.add((
         name: (product['name'] ?? 'Product').toString(),
         value: rawValue.toDouble(),

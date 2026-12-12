@@ -5,6 +5,7 @@ from sqlalchemy import select
 from app.core.security import create_access_token, hash_password
 from app.db.models import AuditLog, FamilyProfile, HealthProfile, PrivacyConsent, User, UserRole
 from app.recommendations.engine import evaluate_purchase_recommendation
+from app.recommendations.personalized_tools import compare_products_personalized
 
 
 def _make_product(
@@ -233,19 +234,15 @@ def test_family_evaluation_and_comparison_allergy_fail_safe(client, db_session):
     )
     safe_product = _make_product(name="Safe Snack", category="Biscuits")
     response = client.post(
-        "/api/v1/recommendations/evaluate",
+        "/api/v1/recommendations/evaluate-family",
         headers=headers,
-        json={
-            "product_payload": peanut_product,
-            "profile": {"profile_label": "Customer"},
-        },
+        json={"product_payload": peanut_product},
     )
     assert response.status_code == 200
-    family = response.json()["family_suitability"]
-    assert family["profiles_evaluated"] == 2
-    assert family["overall_status"] == "unsuitable"
-    assert "Child" in family["blocking_profiles"]
-    assert response.json()["verdict"] in {"BUY — CONDITIONAL CHOICE", "BUY WITH CAUTION", "VERIFY BEFORE BUYING"}
+    family = response.json()
+    assert family["profile_count"] == 2
+    assert family["overall_verdict"] == "AVOID BUYING"
+    assert "Child (Child)" in family["allergy_warning_profiles"]
 
     comparison = client.post(
         "/api/v1/recommendations/compare",
@@ -445,6 +442,121 @@ def test_grounded_ai_assistant_and_medical_boundary(client):
     assert q_med.json()["intent"] == "medical_boundary_refusal"
 
 
+def test_identical_product_names_keep_family_allergy_results_attached_to_each_product(db_session):
+    allergenic = _make_product(
+        name="Same Brand Cereal",
+        sugars=1.0,
+        sodium=5.0,
+        explicit_allergens=[{"code": "MILK", "name": "Milk & Dairy", "matched_terms": ["milk"]}],
+    )
+    suitable = _make_product(
+        name="Same Brand Cereal",
+        sugars=8.0,
+        sodium=90.0,
+        explicit_allergens=[],
+    )
+    family = [{"profile_label": "Child", "allergies": ["milk"]}]
+
+    comparison = compare_products_personalized(
+        [allergenic, suitable],
+        family_profiles=family,
+        db=db_session,
+    )
+
+    assert comparison["recommended_comparison_index"] == 1
+    assert comparison["family_suitability"]["best_product_index"] == 1
+    assert comparison["products"][0]["family_evaluations"][0]["allergy_concerns"]
+    assert comparison["products"][1]["family_evaluations"][0]["allergy_concerns"] == []
+    assert comparison["family_suitability"]["blocking_profiles"] == []
+
+
+def test_assistant_external_provider_requires_consent_and_uses_conversation_history(
+    client, monkeypatch
+):
+    from types import SimpleNamespace
+
+    def forbidden_request(*_args, **_kwargs):
+        raise AssertionError("Provider request must require explicit consent.")
+
+    monkeypatch.setattr("app.recommendations.assistant.httpx.post", forbidden_request)
+    no_consent = client.post(
+        "/api/v1/recommendations/assistant",
+        json={"question": "Can you explain that?", "external_ai_consent": False},
+    )
+    assert no_consent.status_code == 200
+    assert no_consent.json()["provider_status"] == "consent_required"
+
+    monkeypatch.setattr(
+        "app.recommendations.assistant.get_settings",
+        lambda: SimpleNamespace(
+            is_gemini_assistant_configured=True,
+            gemini_api_key="test-key",
+        ),
+    )
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "Here is the follow-up explanation."}]}}]}
+
+    def fake_request(_url, **kwargs):
+        captured.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr("app.recommendations.assistant.httpx.post", fake_request)
+    consented = client.post(
+        "/api/v1/recommendations/assistant",
+        json={
+            "question": "Can you explain that?",
+            "external_ai_consent": True,
+            "conversation_history": [
+                {"role": "user", "content": "What is NOVA?"},
+                {"role": "assistant", "content": "It estimates processing."},
+            ],
+        },
+    )
+    assert consented.status_code == 200
+    assert consented.json()["provider_status"] == "conversational"
+    assert consented.json()["answer"] == "Here is the follow-up explanation."
+    assert [turn["role"] for turn in captured["json"]["contents"][:2]] == ["user", "model"]
+
+
+def test_assistant_never_sends_allergy_conflict_to_external_provider(monkeypatch):
+    from app.recommendations.assistant import answer_food_question
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "app.recommendations.assistant.get_settings",
+        lambda: SimpleNamespace(
+            is_gemini_assistant_configured=True,
+            gemini_api_key="test-key",
+        ),
+    )
+
+    def forbidden_request(*_args, **_kwargs):
+        raise AssertionError("Allergy conflict must stay on the local safety path.")
+
+    monkeypatch.setattr("app.recommendations.assistant.httpx.post", forbidden_request)
+    result = answer_food_question(
+        question="Should I buy this product?",
+        product_payload=_make_product(
+            explicit_allergens=[{
+                "code": "MILK",
+                "name": "Milk & Dairy",
+                "matched_terms": ["milk"],
+            }],
+        ),
+        profile={"allergies": ["milk"]},
+        external_ai_consent=True,
+    )
+
+    assert "AVOID BUYING" in result["answer"]
+    assert result["provider_status"] == "safety_fallback"
+
+
 def test_saved_profile_family_isolation_idor_and_admin_rules_rbac(client, db_session):
     # Create Customer A, Customer B, and Admin
     cust_a = User(role=UserRole.CUSTOMER, name="Asha", email="asha@example.com", phone="9000000001", password_hash=hash_password("PassA123!"))
@@ -455,7 +567,14 @@ def test_saved_profile_family_isolation_idor_and_admin_rules_rbac(client, db_ses
 
     hp_a = HealthProfile(user_id=cust_a.id, conditions=["diabetes"], allergies=[], dietary_preferences=[], health_goals=["reduce_sugar"])
     fam_a_child = FamilyProfile(owner_user_id=cust_a.id, member_name="Aarav", relationship_label="Child", age=8, conditions=[], allergies=["peanuts"], dietary_preferences=[], health_goals=[])
-    db_session.add_all([hp_a, fam_a_child])
+    db_session.add_all(
+        [
+            hp_a,
+            fam_a_child,
+            PrivacyConsent(user_id=cust_a.id, consent_type="health_profile", granted=True),
+            PrivacyConsent(user_id=cust_a.id, consent_type="family_profiles", granted=True),
+        ]
+    )
     db_session.commit()
 
     tok_a = create_access_token(str(cust_a.id), "customer")

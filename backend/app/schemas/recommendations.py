@@ -1,6 +1,6 @@
 """Pydantic schemas for personalized recommendations, comparison, alternatives, assistant, and rules."""
 
-from typing import Any
+from typing import Any, Literal
 import uuid
 
 from pydantic import BaseModel, Field
@@ -57,6 +57,11 @@ class PersonalizedAlternativesRequest(BaseModel):
     include_live_off: bool = True
 
 
+class AssistantConversationTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
 class AssistantQuestionRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1000)
     scan_id: uuid.UUID | None = None
@@ -68,6 +73,8 @@ class AssistantQuestionRequest(BaseModel):
     profile: ScreeningProfileInput | None = None
     comparison_inline_products: list[dict[str, Any]] = Field(default_factory=list)
     include_alternatives: bool = False
+    conversation_history: list[AssistantConversationTurn] = Field(default_factory=list, max_length=12)
+    external_ai_consent: bool = False
 
 
 class RuleVersionCreateRequest(BaseModel):

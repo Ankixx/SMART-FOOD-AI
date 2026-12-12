@@ -26,7 +26,9 @@ class NutrientBars extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Recorded nutrient amounts', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        Text('Recorded nutrient amounts',
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         Text(
           'Bar lengths compare values only within the same unit. They are not daily-value percentages.',
@@ -42,7 +44,8 @@ class NutrientBars extends StatelessWidget {
               maximum: math.max(
                 1.0,
                 unitGroup.value
-                    .map((item) => ((item.value as Map)['value'] as num).toDouble())
+                    .map((item) =>
+                        ((item.value as Map)['value'] as num).toDouble())
                     .reduce(math.max),
               ),
             ),
@@ -93,7 +96,8 @@ class _NutrientBarRow extends StatelessWidget {
               child: Text(
                 '${value.toStringAsPrecision(4)} $unit'.trim(),
                 textAlign: TextAlign.end,
-                style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ],
